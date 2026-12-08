@@ -1,0 +1,30 @@
+---
+# Delete the cluster and everything the installer created in AWS.
+#   ansible-playbook playbooks/destroy.yml -e confirm_destroy=<cluster_name>
+- name: Destroy the cluster
+  hosts: localhost
+  gather_facts: false
+  vars:
+    confirm_destroy: ""
+  tasks:
+    - name: Require confirmation
+      ansible.builtin.assert:
+        that: confirm_destroy == cluster_name
+        fail_msg: "This deletes cluster '{{ cluster_name }}'. Re-run with -e confirm_destroy={{ cluster_name }}"
+        quiet: true
+
+    - name: Destroy the cluster (about 10 to 15 minutes)
+      ansible.builtin.command:
+        argv:
+          - "{{ ocp_bin_dir }}/openshift-install"
+          - destroy
+          - cluster
+          - --dir
+          - "{{ cluster_dir }}"
+          - --log-level
+          - info
+      environment:
+        AWS_REGION: "{{ aws_region }}"
+      async: 3600
+      poll: 30
+      changed_when: true

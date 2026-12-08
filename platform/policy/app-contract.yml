@@ -1,0 +1,33 @@
+---
+# The rules every demo app must follow, taken from the white paper. An app is checked against this file
+# before it is added (offline) and again on the live cluster after it is added. Nothing here is per app:
+# a new demo gets the same protection without anyone writing new platform code.
+#
+# White paper capability each rule serves is given in the comment.
+app_contract:
+  version: 1
+  # Required in every manifest, so no app can skip declaring what it touches.
+  required_fields: [name, display_name, enabled, hostname_prefix, port, roles, data_classes, reads_from, quotas, features]
+  # Access boundary: apps sign users in through the identity provider and name the roles they accept.
+  min_roles: 1
+  # Routing: every app declares the data classes it handles, so the router can apply the rule for each.
+  min_data_classes: 1
+  # Data gateway: apps read only from the approved catalog, never from raw sources.
+  reads_from: approved_catalog
+  # Access boundary: apps never hold provider keys or secrets. Settings whose names match are rejected.
+  forbidden_env_patterns:
+    - "(?i)(api[_-]?key|secret|token|password|credential)"
+  # Every model call is declared by capability and data class so it can be checked against routing.yml.
+  model_calls_declared: true
+  # Capacity pool: apps reach models only through the user gateway, never directly.
+  egress_allowed_namespaces: [iis-gateway, iis-data, iis-identity]
+  # Evidence plane: every request is recorded; no app can opt out.
+  evidence_required: true
+  # Live checks run after an app is added.
+  live_checks:
+    - namespace_exists
+    - network_policy_blocks_other_egress
+    - registered_with_gateways
+    - signin_client_exists
+    - no_secrets_with_provider_keys
+    - pods_do_not_bypass_network_rules

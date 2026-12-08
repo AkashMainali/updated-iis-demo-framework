@@ -1,0 +1,24 @@
+---
+# One column per required audit field in policy/audit.yml, so the schema cannot drift from the policy.
+- name: Build the table statement
+  vars:
+    _types: {timestamp: TIMESTAMPTZ, tokens: INTEGER, latency_ms: INTEGER, rails_fired: JSONB}
+  ansible.builtin.set_fact:
+    _evidence_sql: >-
+      CREATE TABLE IF NOT EXISTS audit_records (id BIGSERIAL PRIMARY KEY,
+      {% for f in audit_required_fields %}{{ f }} {{ _types.get(f, 'TEXT') }} NOT NULL{{ ',' if not loop.last }} {% endfor %});
+
+- name: Find the evidence database pod
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: iis-evidence
+    label_selectors: [app=evidence-db]
+  register: _evpod
+
+- name: Create the evidence table
+  kubernetes.core.k8s_exec:
+    namespace: iis-evidence
+    pod: "{{ _evpod.resources[0].metadata.name }}"
+    command: "psql -d evidence -c \"{{ _evidence_sql }}\""
+  register: _evtable
+  changed_when: "'CREATE TABLE' in _evtable.stdout"

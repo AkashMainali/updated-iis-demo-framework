@@ -1,0 +1,133 @@
+---
+- name: Check required settings
+  ansible.builtin.assert:
+    that:
+      - aws_region | length > 0
+      - base_domain | length > 0
+      - cluster_name is match('^[a-z][a-z0-9-]{0,25}[a-z0-9]$')
+    fail_msg: >-
+      Set aws_region (or export AWS_REGION) and base_domain in inventory/group_vars/all/vars.yml.
+      cluster_name must be lowercase letters, digits and hyphens, 2 to 27 characters.
+    quiet: true
+
+- name: Check the GPU setting matches the instance type
+  ansible.builtin.assert:
+    that: (sno_instance_type is match('^(g|p)[0-9]')) == (gpu_enabled | bool)
+    fail_msg: >-
+      gpu_enabled is {{ gpu_enabled }} but sno_instance_type is {{ sno_instance_type }}.
+      Use a g or p instance with gpu_enabled: true, or a non-GPU instance with gpu_enabled: false.
+    quiet: true
+
+- name: Check the Red Hat pull secret exists
+  ansible.builtin.stat:
+    path: "{{ pull_secret_file }}"
+  register: _pull_secret
+
+- name: Require the pull secret
+  ansible.builtin.assert:
+    that: _pull_secret.stat.exists
+    fail_msg: >-
+      Pull secret not found at {{ pull_secret_file }}. Download it from
+      https://console.redhat.com/openshift/install/pull-secret and save it there.
+    quiet: true
+
+- name: Identify the AWS caller
+  amazon.aws.aws_caller_info:
+    region: "{{ aws_region }}"
+  register: _caller
+
+- name: Show which AWS account will be used
+  ansible.builtin.debug:
+    msg: "AWS account {{ _caller.account }} as {{ _caller.arn }} in {{ aws_region }}"
+
+- name: Look up the Route 53 hosted zone for the base domain
+  amazon.aws.route53_info:
+    query: hosted_zone
+    hosted_zone_method: list_by_name
+    dns_name: "{{ base_domain }}"
+    max_items: 5
+  register: _zones
+
+- name: Require a public hosted zone for the base domain
+  ansible.builtin.assert:
+    that: >-
+      _zones.hosted_zones
+      | selectattr('name', 'in', [base_domain, base_domain ~ '.'])
+      | rejectattr('config.private_zone')
+      | list | length > 0
+    fail_msg: >-
+      No public Route 53 hosted zone named {{ base_domain }} in this AWS account.
+      The OpenShift installer needs one for DNS. Create it, or change base_domain.
+    quiet: true
+
+# The next checks use the AWS CLI. They only warn, they never stop the run.
+- name: Check whether the AWS CLI is available
+  ansible.builtin.command: aws --version
+  register: _awscli
+  changed_when: false
+  failed_when: false
+
+- name: Check the instance type is offered in the region
+  ansible.builtin.command:
+    argv:
+      - aws
+      - ec2
+      - describe-instance-type-offerings
+      - --region
+      - "{{ aws_region }}"
+      - --location-type
+      - region
+      - --filters
+      - "Name=instance-type,Values={{ sno_instance_type }}"
+      - --query
+      - "InstanceTypeOfferings[].InstanceType"
+      - --output
+      - json
+  register: _offering
+  changed_when: false
+  failed_when: false
+  when: _awscli.rc == 0
+
+- name: Warn if the instance type is not offered
+  ansible.builtin.debug:
+    msg: "WARNING: {{ sno_instance_type }} was not found in {{ aws_region }}. Pick another region or instance type."
+  when:
+    - _awscli.rc == 0
+    - _offering.rc != 0 or (_offering.stdout | from_json | length) == 0
+
+- name: Read the GPU on-demand vCPU quota
+  ansible.builtin.command:
+    argv:
+      - aws
+      - service-quotas
+      - list-service-quotas
+      - --service-code
+      - ec2
+      - --region
+      - "{{ aws_region }}"
+      - --query
+      - "Quotas[?contains(QuotaName, 'G and VT') && contains(QuotaName, 'On-Demand')].Value | [0]"
+      - --output
+      - text
+  register: _quota
+  changed_when: false
+  failed_when: false
+  when:
+    - _awscli.rc == 0
+    - sno_instance_type is match('^(g|vt)')
+
+- name: Warn if the GPU vCPU quota is too low
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: your 'Running On-Demand G and VT instances' quota is {{ _quota.stdout | trim }} vCPUs and
+      {{ sno_instance_type }} needs {{ sno_vcpus }}. Request an increase in Service Quotas before
+      running the cluster step (it can take a day or more).
+  when:
+    - _quota.rc is defined
+    - _quota.rc == 0
+    - (_quota.stdout | trim) not in ['', 'None']
+    - (_quota.stdout | trim | float) < (sno_vcpus | float)
+
+- name: Preflight finished
+  ansible.builtin.debug:
+    msg: "Preflight passed. Next: ansible-playbook playbooks/10-cluster.yml"

@@ -1,0 +1,61 @@
+---
+- name: Show the state of the cluster and OpenShift AI
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Read cluster version
+      kubernetes.core.k8s_info:
+        api_version: config.openshift.io/v1
+        kind: ClusterVersion
+        name: version
+      register: _cv
+
+    - name: Read nodes
+      kubernetes.core.k8s_info:
+        kind: Node
+      register: _nodes
+
+    - name: Read the GPU ClusterPolicy
+      kubernetes.core.k8s_info:
+        api_version: nvidia.com/v1
+        kind: ClusterPolicy
+        name: gpu-cluster-policy
+      register: _cp
+      failed_when: false
+
+    - name: Read the DataScienceCluster
+      kubernetes.core.k8s_info:
+        api_version: datasciencecluster.opendatahub.io/v2
+        kind: DataScienceCluster
+        name: default-dsc
+      register: _dsc
+      failed_when: false
+
+    - name: Read the platform pieces
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ item }}"
+      register: _plat
+      loop: [iis-identity, iis-gateway, iis-data, iis-evidence]
+      failed_when: false
+
+    - name: Read the registered apps
+      kubernetes.core.k8s_info:
+        kind: ConfigMap
+        namespace: iis-gateway
+        label_selectors: [iis.app/name]
+      register: _appcms
+      failed_when: false
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "OpenShift version: {{ _cv.resources[0].status.desired.version | default('unknown') }}"
+          - "Nodes: {{ _nodes.resources | map(attribute='metadata.name') | list }}"
+          - "GPU operator state: {{ _cp.resources | default([]) | map(attribute='status.state') | list | first | default('not installed') }}"
+          - "OpenShift AI phase: {{ _dsc.resources | default([]) | map(attribute='status.phase') | list | first | default('not installed') }}"
+          - "Console: https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
+          - "Platform pods running: {{ _plat.results | map(attribute='resources', default=[]) | flatten | selectattr('status.phase', 'equalto', 'Running') | list | length }}"
+          - "Apps registered: {{ _appcms.resources | default([]) | map(attribute='metadata.labels') | map(attribute='iis.app/name') | list }}"

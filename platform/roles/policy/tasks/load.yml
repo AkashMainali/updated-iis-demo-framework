@@ -1,0 +1,27 @@
+---
+# Loads policy/*.yml as variables and demos/*/demo.yml into _apps. Other roles include this with tasks_from: load.yml.
+- name: Load the policy files
+  ansible.builtin.include_vars:
+    file: "{{ policy_dir }}/{{ item }}"
+  loop: "{{ policy_files }}"
+
+- name: Find the demo manifests
+  ansible.builtin.find:
+    paths: "{{ demos_dir }}"
+    patterns: ["demo.yml"]
+    recurse: true
+    depth: 2
+  register: _found
+
+- name: List the demo manifests
+  ansible.builtin.set_fact:
+    _app_files: "{{ _found.files | map(attribute='path') | reject('search', '/_[^/]*/demo.yml$') | sort | list }}"
+
+- name: Read each app manifest
+  ansible.builtin.set_fact:
+    _apps_loaded: "{{ _apps_loaded | default([]) + [(lookup('ansible.builtin.file', item) | from_yaml).app] }}"
+  loop: "{{ _app_files }}"
+
+- name: Keep the loaded manifests
+  ansible.builtin.set_fact:
+    _apps: "{{ _apps_loaded | default([]) }}"

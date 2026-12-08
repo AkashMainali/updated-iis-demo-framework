@@ -1,0 +1,55 @@
+---
+# Routing table. Moving a class of traffic to another destination is a change to this file,
+# never a change to an application. Applications do not hold provider keys or name models.
+routing_strategy: rules  # rules or semantic. Semantic routing is the least mature capability, so the demo must work with rules.
+routing_default_destination: external-frontier
+
+# A destination is a pool of capacity behind the gateway's OpenAI-compatible API.
+#   location       external (outside the bank's boundary) or local (runs on this cluster)
+#   capabilities   what the destination can do; apps declare the capabilities they need
+#   requires_gpu   true needs gpu_enabled: true in inventory/group_vars/all/vars.yml
+#   examples       model families named in the IIS follow-on technical view; confirm per client
+routing_destinations:
+  - name: external-frontier
+    location: external
+    enabled: true
+    requires_gpu: false
+    capabilities: [chat, vision]
+    examples: [approved frontier models]
+  - name: local-detectors
+    location: local
+    enabled: true  # runs on CPU inside the cluster, so it is available without a GPU
+    requires_gpu: false
+    capabilities: [pii_detection, document_conversion]
+    examples: [Microsoft Presidio, Docling]
+  - name: local-model
+    location: local
+    enabled: false  # switch on after a GPU and a served model exist
+    requires_gpu: true
+    capabilities: [chat, vision, embeddings, safety]
+    examples: [IBM Granite, NVIDIA Nemotron, Qwen3-VL, NeMo Retriever, Granite Guardian]
+  - name: local-speech
+    location: local
+    enabled: false
+    requires_gpu: true
+    capabilities: [speech]
+    examples: [NVIDIA Magpie TTS]
+  - name: local-video
+    location: local
+    enabled: false
+    requires_gpu: true
+    capabilities: [video]
+    examples: [Wan 2.2, NVIDIA Cosmos 3]
+
+# Allowed destinations per data class, in order of preference. One rule per class.
+routing_rules:
+  - data_class: public
+    destinations: [external-frontier, local-detectors, local-model, local-speech, local-video]
+  - data_class: tokenized
+    destinations: [external-frontier, local-detectors, local-model, local-speech, local-video]
+  - data_class: internal
+    destinations: [local-detectors, local-model, local-speech, local-video]
+  - data_class: restricted
+    destinations: [local-detectors, local-model]
+  - data_class: banker_private
+    destinations: [local-detectors, local-model, local-speech]

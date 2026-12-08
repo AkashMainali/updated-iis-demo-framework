@@ -1,0 +1,9 @@
+---
+# Deploys the shared gateway services that have an image set in service_images. Others are listed and skipped.
+- name: Deploy the shared gateway services
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - platform_services

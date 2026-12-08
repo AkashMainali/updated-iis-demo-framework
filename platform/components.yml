@@ -1,0 +1,40 @@
+---
+# Support status of every component in the design: supported (generally available), preview
+# or community. The white paper requires this to be known per component and per target version
+# before the component is relied on. Fill in "status" from Red Hat documentation for the
+# OpenShift AI version you deploy. Nothing unsupported belongs in the critical path.
+target_openshift_ai_version: "3.5"
+components:
+  - name: Red Hat OpenShift AI
+    capability: platform
+    status: to verify
+  - name: Model serving (KServe)
+    capability: capacity pool
+    status: to verify
+  - name: Red Hat build of Keycloak (operator rhbk-operator)
+    capability: access boundary
+    status: to verify
+  - name: PostgreSQL 16 (RHEL image)
+    capability: evidence plane and identity storage
+    status: to verify
+  - name: PII detection (Presidio) and document conversion (Docling)
+    capability: data gateway screening, runs on CPU
+    status: community (verify)
+  - name: Speech and video models (for example Magpie TTS, Wan 2.2, Cosmos)
+    capability: capacity pool (local, GPU) for the pitch video follow-on
+    status: to verify
+  - name: Guardrails service
+    capability: guardrail plane
+    status: to verify
+  - name: Gateway and router
+    capability: routing layer
+    status: to verify
+  - name: Models-as-a-Service
+    capability: routing layer
+    status: Technology Preview (verify against the release notes)
+  - name: Audit store and dashboards
+    capability: evidence plane
+    status: to verify
+  - name: NVIDIA GPU Operator
+    capability: capacity pool (local model, later)
+    status: to verify

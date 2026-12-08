@@ -1,0 +1,41 @@
+---
+# Amboy: NPI-safe investment and credit report comparison. The real app is in upstream/ (see UPSTREAM.md).
+# This file tells the platform what Amboy may do. It does not change how the app is built.
+#
+# Where Amboy touches the platform's rules:
+#   - Only de-identified text ("tokenized") ever leaves the app. De-identification, the token vault, the
+#     deterministic comparison and the audit trail run inside Amboy's own namespace, before any model call.
+#   - Its one model call is the narrative summary, which goes through the user gateway. In upstream it points at
+#     Portkey; here the same setting points at the platform's user gateway (see env below).
+app:
+  name: amboy
+  display_name: Amboy NPI-safe report comparison
+  enabled: true
+  hostname_prefix: amboy
+  image: ""          # not built by ./iis up yet: Amboy is several services (see the open items in the README)
+  port: 8080
+  roles: [user, reviewer]   # reviewer is the role that may reveal a masked value (upstream role: npi-reveal)
+  data_classes: [public, tokenized]
+  reads_from: approved_catalog
+  depends_on: []
+  quotas:
+    requests_per_minute: 30
+    tokens_per_day: 300000
+  env:
+    # Amboy's model endpoint, pointed at the platform's user gateway instead of Portkey. No key is set.
+    AMBOY_PORTKEY_BASE_URL: http://user-gateway.iis-gateway.svc:8080/v1
+  features:
+    - name: sensitive_document_intake
+      enabled: true
+      model_calls: []        # de-identification runs inside Amboy; nothing is sent to a model
+    - name: compare_and_vectorize
+      enabled: true
+      model_calls: []        # numbers are compared by a deterministic engine; embeddings run inside Amboy
+    - name: ai_insights
+      enabled: true
+      model_calls:
+        - capability: chat   # narrates verified numbers only, from de-identified text
+          data_classes: [tokenized, public]
+    - name: model_training
+      enabled: false         # trains the PII detector as an OpenShift AI pipeline; needs S3-compatible storage
+      model_calls: []

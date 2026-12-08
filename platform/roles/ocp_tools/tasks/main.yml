@@ -1,0 +1,34 @@
+---
+- name: Pick the installer build for this machine
+  ansible.builtin.set_fact:
+    ocp_platform_suffix: >-
+      {{ {'Linux-x86_64': 'linux', 'Darwin-x86_64': 'mac', 'Darwin-arm64': 'mac-arm64'}
+      .get(ansible_system ~ '-' ~ ansible_architecture, '') }}
+
+- name: Stop if this machine type has no installer build
+  ansible.builtin.assert:
+    that: ocp_platform_suffix | length > 0
+    fail_msg: >-
+      No openshift-install download is mapped for {{ ansible_system }} {{ ansible_architecture }}.
+      Run this from Linux x86_64 or macOS.
+    quiet: true
+
+- name: Create the tools directory
+  ansible.builtin.file:
+    path: "{{ ocp_bin_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Download and unpack openshift-install
+  ansible.builtin.unarchive:
+    src: "{{ ocp_mirror_url }}/openshift-install-{{ ocp_platform_suffix }}.tar.gz"
+    dest: "{{ ocp_bin_dir }}"
+    remote_src: true
+    creates: "{{ ocp_bin_dir }}/openshift-install"
+
+- name: Download and unpack the oc client
+  ansible.builtin.unarchive:
+    src: "{{ ocp_mirror_url }}/openshift-client-{{ ocp_platform_suffix }}.tar.gz"
+    dest: "{{ ocp_bin_dir }}"
+    remote_src: true
+    creates: "{{ ocp_bin_dir }}/oc"

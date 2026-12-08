@@ -1,0 +1,22 @@
+---
+- name: Require confirmation before the cluster is destroyed
+  ansible.builtin.assert:
+    that: (confirm_destroy | default('')) == cluster_name
+    fail_msg: "Run again with -e confirm_destroy={{ cluster_name }} to confirm that the cluster will be deleted."
+    quiet: true
+
+- name: Destroy the cluster
+  ansible.builtin.command:
+    argv:
+      - .venv/bin/ansible-playbook
+      - playbooks/destroy.yml
+      - -e
+      - "confirm_destroy={{ cluster_name }}"
+      - -e
+      - "@bastion-vars.yml"
+    chdir: "{{ bastion_platform_dir }}"
+  environment:
+    AWS_REGION: "{{ aws_region }}"
+  async: 7200
+  poll: 60
+  changed_when: true

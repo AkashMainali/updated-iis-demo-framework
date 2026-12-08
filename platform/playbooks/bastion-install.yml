@@ -1,0 +1,53 @@
+---
+# One command: launch a RHEL 9 installer host in AWS, register it with your Red Hat account, then run
+# this project on it to build single-node OpenShift, OpenShift AI and the gateway policy.
+#
+#   ansible-playbook playbooks/bastion-install.yml
+#
+# It asks for the Red Hat username and password, the AWS region and profile, and the base domain.
+# Any answer can be given up front instead, for example: -e rhel_username=me -e aws_profile=work
+# or with the environment variables RHEL_USERNAME, RHEL_PASSWORD, AWS_REGION, AWS_PROFILE, BASE_DOMAIN.
+- name: Launch a RHEL installer host in AWS
+  hosts: localhost
+  gather_facts: false
+  vars_prompt:
+    - name: rhel_username
+      prompt: Red Hat account username
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'RHEL_USERNAME') }}"
+    - name: rhel_password
+      prompt: Red Hat account password
+      private: true
+      default: "{{ lookup('ansible.builtin.env', 'RHEL_PASSWORD') }}"
+    - name: aws_region
+      prompt: AWS region (for example us-east-1)
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'AWS_REGION') }}"
+    - name: aws_profile
+      prompt: AWS CLI profile (empty uses your default credentials)
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'AWS_PROFILE') }}"
+    - name: base_domain
+      prompt: Public Route 53 domain for the cluster (for example demo.example.com)
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'BASE_DOMAIN') }}"
+    - name: rh_offline_token
+      prompt: Red Hat offline token, only if secrets/pull-secret.json does not exist (Enter to skip)
+      private: true
+      default: "{{ lookup('ansible.builtin.env', 'RH_OFFLINE_TOKEN') }}"
+  module_defaults:
+    group/aws:
+      region: "{{ aws_region }}"
+      profile: "{{ aws_profile | default(omit, true) }}"
+  roles:
+    - role: bastion
+      vars:
+        bastion_action: create
+
+- name: Build OpenShift from the installer host
+  hosts: iis_bastion
+  gather_facts: true
+  roles:
+    - role: bastion
+      vars:
+        bastion_action: install

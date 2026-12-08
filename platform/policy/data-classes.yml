@@ -1,0 +1,23 @@
+---
+# Data classes. external_allowed is a hard limit, not a routing preference:
+# a class with external_allowed: false can never be routed to an external destination
+# (checked by playbooks/41-policy-check.yml and enforced at the gateway).
+data_classes:
+  - name: public
+    description: Content that is already public.
+    external_allowed: true
+  - name: tokenized
+    description: Data a reviewer approved with PII replaced by tokens (client names and account numbers become codes).
+    external_allowed: true
+  - name: internal
+    description: Internal-only content.
+    external_allowed: false
+  - name: restricted
+    description: Contains untokenized PII or other regulated data, such as a client's raw financials before review.
+    external_allowed: false
+  - name: banker_private
+    description: A banker's own playbook (style, past pitch books, private notes, voice sample). Private to the banker.
+    external_allowed: false
+
+# No class is ever used to train a model for anyone else. The validation fails if this is changed.
+data_training_use_allowed: false

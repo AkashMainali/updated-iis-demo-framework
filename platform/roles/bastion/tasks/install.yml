@@ -1,0 +1,150 @@
+---
+- name: Wait for the installer host to accept connections
+  ansible.builtin.wait_for_connection:
+    timeout: 300
+
+- name: Register the host with your Red Hat account
+  community.general.redhat_subscription:
+    state: present
+    username: "{{ rhel_username }}"
+    password: "{{ rhel_password }}"
+    auto_attach: true
+  become: true
+  no_log: true
+  when: not (rhel_payg | bool)
+
+- name: Install the packages the build needs
+  ansible.builtin.dnf:
+    name: [rsync, tmux, jq, unzip, bind-utils, python3.11, python3.11-pip]
+    state: present
+    update_cache: true
+  become: true
+
+- name: Create the project folder
+  ansible.builtin.file:
+    path: "{{ bastion_platform_dir }}/secrets"
+    state: directory
+    mode: "0700"
+
+- name: Copy this project to the installer host
+  ansible.posix.synchronize:
+    src: "{{ local_repo_dir }}/"
+    dest: "{{ bastion_project_dir }}/"
+    rsync_opts:
+      - "--exclude=.work"
+      - "--exclude=.venv"
+      - "--exclude=secrets"
+      - "--exclude=collections"
+
+- name: Check for a local pull secret
+  ansible.builtin.stat:
+    path: "{{ local_secrets_dir }}/pull-secret.json"
+  delegate_to: localhost
+  become: false
+  register: _local_pull_secret
+
+- name: Copy the pull secret
+  ansible.builtin.copy:
+    src: "{{ local_secrets_dir }}/pull-secret.json"
+    dest: "{{ bastion_platform_dir }}/secrets/pull-secret.json"
+    mode: "0600"
+  when: _local_pull_secret.stat.exists
+
+- name: Download the pull secret with the Red Hat offline token
+  ansible.builtin.include_tasks: pull_secret.yml
+  when:
+    - not _local_pull_secret.stat.exists
+    - rh_offline_token | length > 0
+
+- name: Require a pull secret
+  ansible.builtin.stat:
+    path: "{{ bastion_platform_dir }}/secrets/pull-secret.json"
+  register: _remote_pull_secret
+  failed_when: not _remote_pull_secret.stat.exists
+
+- name: Create the Python environment
+  ansible.builtin.pip:
+    requirements: "{{ bastion_platform_dir }}/requirements.txt"
+    virtualenv: "{{ bastion_platform_dir }}/.venv"
+    virtualenv_command: python3.11 -m venv
+
+- name: Install the Ansible collections
+  ansible.builtin.command:
+    cmd: .venv/bin/ansible-galaxy collection install -r requirements.yml -p collections
+    chdir: "{{ bastion_platform_dir }}"
+    creates: "{{ bastion_platform_dir }}/collections/ansible_collections/amazon"
+
+- name: Write the settings for the build
+  ansible.builtin.copy:
+    dest: "{{ bastion_platform_dir }}/bastion-vars.yml"
+    mode: "0600"
+    content: |
+      ---
+      aws_region: "{{ aws_region }}"
+      base_domain: "{{ base_domain }}"
+
+- name: Start the build on the installer host
+  ansible.builtin.shell:
+    cmd: >-
+      .venv/bin/ansible-playbook playbooks/site.yml -e @bastion-vars.yml
+      > install.log 2>&1
+    chdir: "{{ bastion_platform_dir }}"
+  environment:
+    AWS_REGION: "{{ aws_region }}"
+    AWS_DEFAULT_REGION: "{{ aws_region }}"
+  async: 18000
+  poll: 0
+  register: _build
+  changed_when: true
+
+- name: Say where the build log is
+  ansible.builtin.debug:
+    msg: >-
+      The build is running on the installer host. Follow it with:
+      ssh -i {{ local_secrets_dir }}/{{ bastion_name }} ec2-user@{{ inventory_hostname }} tail -f {{ bastion_platform_dir }}/install.log
+      (it keeps running if this window closes).
+
+- name: Wait for the build to finish
+  ansible.builtin.async_status:
+    jid: "{{ _build.ansible_job_id }}"
+  register: _build_status
+  until: _build_status.finished
+  retries: 300
+  delay: 60
+
+- name: Show the end of the build log
+  ansible.builtin.command:
+    cmd: tail -n 25 install.log
+    chdir: "{{ bastion_platform_dir }}"
+  register: _log_tail
+  changed_when: false
+
+- name: Report the build result
+  ansible.builtin.debug:
+    msg: "{{ _log_tail.stdout_lines }}"
+
+- name: Stop if the build failed
+  ansible.builtin.assert:
+    that: _build_status.rc | default(1) == 0
+    fail_msg: "The build failed. See {{ bastion_platform_dir }}/install.log on the installer host, fix the cause and re-run this playbook."
+    quiet: true
+
+- name: Bring the cluster login details back
+  ansible.builtin.fetch:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    flat: true
+  loop:
+    - src: "{{ bastion_platform_dir }}/.work/{{ cluster_name }}/auth/kubeconfig"
+      dest: "{{ local_secrets_dir }}/{{ cluster_name }}-kubeconfig"
+    - src: "{{ bastion_platform_dir }}/secrets/{{ cluster_name }}-admin-password.txt"
+      dest: "{{ local_secrets_dir }}/{{ cluster_name }}-admin-password.txt"
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Cluster is ready
+  ansible.builtin.debug:
+    msg:
+      - "Console: https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
+      - "User: {{ ocp_admin_user }}, password in {{ local_secrets_dir }}/{{ cluster_name }}-admin-password.txt"
+      - "kubeconfig saved to {{ local_secrets_dir }}/{{ cluster_name }}-kubeconfig"

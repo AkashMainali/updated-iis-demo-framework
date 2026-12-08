@@ -1,0 +1,78 @@
+---
+# The kubeadmin account is temporary and OpenShift AI does not treat it as an admin,
+# so create a real cluster admin backed by an htpasswd identity provider.
+# The bcrypt salt is derived from the names so re-runs produce the same hash (idempotent).
+- name: Compute the htpasswd entry
+  ansible.builtin.set_fact:
+    _htpasswd_entry: "{{ ocp_admin_user }}:{{ ocp_admin_password | trim | password_hash('bcrypt', ((cluster_name ~ ocp_admin_user) | hash('sha256'))[:21] ~ 'O') | replace('$2b$', '$2y$') }}"
+  no_log: true
+
+- name: Store the htpasswd file as a secret
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: htpass-secret
+        namespace: openshift-config
+      type: Opaque
+      stringData:
+        htpasswd: "{{ _htpasswd_entry }}\n"
+  no_log: true
+
+- name: Add the htpasswd identity provider to the OAuth configuration
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: config.openshift.io/v1
+      kind: OAuth
+      metadata:
+        name: cluster
+      spec:
+        identityProviders:
+          - name: iis-demo-htpasswd
+            mappingMethod: claim
+            type: HTPasswd
+            htpasswd:
+              fileData:
+                name: htpass-secret
+
+- name: Make the user a cluster admin
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: "{{ ocp_admin_user }}-cluster-admin"
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: cluster-admin
+      subjects:
+        - apiGroup: rbac.authorization.k8s.io
+          kind: User
+          name: "{{ ocp_admin_user }}"
+
+# The authentication operator rolls out new OAuth pods after the change above.
+- name: Give the authentication operator a moment to notice the change
+  ansible.builtin.pause:
+    seconds: 30
+
+- name: Wait for the authentication operator to settle
+  kubernetes.core.k8s_info:
+    api_version: config.openshift.io/v1
+    kind: ClusterOperator
+    name: authentication
+  register: _auth_co
+  until: >-
+    (_auth_co.resources | length > 0) and
+    ((_auth_co.resources[0].status.conditions | selectattr('type', 'equalto', 'Progressing')
+    | map(attribute='status') | first | default('True')) == 'False')
+  retries: 40
+  delay: 15
+
+- name: Admin user ready
+  ansible.builtin.debug:
+    msg:
+      - "Log in at https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
+      - "User: {{ ocp_admin_user }}"
+      - "Password: in {{ secrets_dir }}/{{ cluster_name }}-admin-password.txt"

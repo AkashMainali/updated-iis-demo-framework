@@ -1,0 +1,36 @@
+---
+# Reference for demos/<name>/demo.yml, with every field explained. Normally you do not copy this by hand:
+# run ./iis new <name> and edit the file it creates. A demo folder whose name starts with an underscore is ignored.
+#
+# An app is a thin layer on top of the shared platform. It signs users in through the user gateway,
+# reads data only from the approved catalog, and sends every model call through the gateway.
+# It holds no provider keys and cannot reach the internet directly (the namespace blocks it).
+#
+# Follow-on apps named in the IIS follow-on document, all built the same way: pitch video, meeting
+# prep, follow-up and recap, CRM update, hand-off pack, training, insights, translation.
+app:
+  name: example-app                # lowercase letters, digits and hyphens
+  display_name: Example app
+  enabled: false
+  hostname_prefix: example         # the app is served at <prefix>.apps.<cluster>.<domain>
+  image: ""                        # empty: the app is registered (identity, policy, network) but not deployed
+  port: 8080
+  roles: [user]                    # roles allowed to sign in; each must exist in policy/access.yml
+  data_classes: [public, tokenized]  # classes this app may handle; each must exist in policy/data-classes.yml
+  reads_from: approved_catalog
+  depends_on: []                   # other apps this one needs, for example [flagstar-pitchbook]
+  quotas:
+    requests_per_minute: 30
+    tokens_per_day: 200000
+  env: {}                          # non-secret settings only. Names that look like keys or secrets are rejected.
+  # Optional: a private per-user space, for example a banker's playbook.
+  # private_store: { data_class: banker_private }
+  features:
+    - name: example_feature
+      enabled: true
+      # Every model call the feature makes: the capability it needs and the data classes it sends.
+      # The check fails if an enabled feature needs a capability that no enabled destination offers
+      # for that class (see policy/routing.yml).
+      model_calls:
+        - capability: chat
+          data_classes: [tokenized, public]

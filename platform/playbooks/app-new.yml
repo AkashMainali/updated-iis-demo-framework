@@ -1,0 +1,52 @@
+---
+# Create a new demo from the starter: demos/<name>/demo.yml (the manifest) and demos/<name>/app/ (the app source).
+#   ansible-playbook playbooks/app-new.yml -e app=<name> [-e "display_name='My demo'"]
+# Needs no cluster. Usually run as: ./iis new <name>
+- name: Create a new demo from the starter
+  hosts: localhost
+  gather_facts: false
+  vars:
+    display_name: "{{ app | default('') | replace('-', ' ') | capitalize }}"
+  tasks:
+    - name: Check the app name
+      ansible.builtin.assert:
+        that:
+          - app is defined
+          - app is match('^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$')
+        fail_msg: "Give a name of lowercase letters, digits and hyphens: -e app=my-demo"
+        quiet: true
+
+    - name: Look for an existing app with this name
+      ansible.builtin.stat:
+        path: "{{ demos_dir }}/{{ app }}"
+      register: _existing
+
+    - name: Stop if the app already exists
+      ansible.builtin.assert:
+        that: not _existing.stat.exists
+        fail_msg: "demos/{{ app }}/ already exists. Pick another name, or edit that demo."
+        quiet: true
+
+    - name: Create the demo folder
+      ansible.builtin.file:
+        path: "{{ demos_dir }}/{{ app }}"
+        state: directory
+        mode: "0755"
+
+    - name: Write the manifest
+      ansible.builtin.template:
+        src: "{{ project_dir }}/demo-kit/manifest.yml.j2"
+        dest: "{{ demos_dir }}/{{ app }}/demo.yml"
+        mode: "0644"
+
+    - name: Copy the starter app
+      ansible.builtin.copy:
+        src: "{{ project_dir }}/demo-kit/starter/"
+        dest: "{{ demos_dir }}/{{ app }}/app/"
+        mode: preserve
+
+    - name: Say what to do next
+      ansible.builtin.debug:
+        msg:
+          - "Created demos/{{ app }}/demo.yml (what the demo may do) and demos/{{ app }}/app/ (the app)."
+          - "Next: ./iis check {{ app }}   then   ./iis dev {{ app }}   then   ./iis up {{ app }}"

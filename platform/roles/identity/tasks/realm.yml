@@ -1,0 +1,104 @@
+---
+# Roles come from policy/access.yml so the identity provider and the policy never disagree.
+# Demo users are created through the admin API so their passwords stay in secrets/, not in the policy files.
+- name: Read the Keycloak admin credentials
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: iis-keycloak-initial-admin
+    namespace: "{{ identity_namespace }}"
+  register: _kcadmin
+  no_log: true
+
+- name: Get an admin token
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ _kcadmin.resources[0].data.username | b64decode }}"
+      password: "{{ _kcadmin.resources[0].data.password | b64decode }}"
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _kctoken
+  no_log: true
+  retries: 12
+  delay: 10
+  until: _kctoken.status == 200
+
+- name: Create the realm
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body: {realm: "{{ identity_realm }}", enabled: true}
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+
+- name: Create a realm role for each role in policy/access.yml
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/roles"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body: {name: "{{ item.name }}"}
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+  loop: "{{ access_roles }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the demo users
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/users"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body:
+      username: "{{ item.username }}"
+      enabled: true
+      credentials:
+        - type: password
+          temporary: false
+          value: "{{ (lookup('ansible.builtin.file', secrets_dir ~ '/demo-users.txt').splitlines() | select('match', '^' ~ item.username ~ ' ') | first).split(': ')[1] }}"
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+  loop: "{{ identity_demo_users }}"
+  loop_control:
+    label: "{{ item.username }}"
+  no_log: true
+
+- name: Look up each demo user
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/users?username={{ item.username }}&exact=true"
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _kcusers
+  loop: "{{ identity_demo_users }}"
+  loop_control:
+    label: "{{ item.username }}"
+
+- name: Look up each realm role
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/roles/{{ item.role }}"
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _kcroles
+  loop: "{{ identity_demo_users }}"
+  loop_control:
+    label: "{{ item.role }}"
+
+- name: Give each demo user their role
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/users/{{ _kcusers.results[idx].json[0].id }}/role-mappings/realm"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body: [{id: "{{ _kcroles.results[idx].json.id }}", name: "{{ item.role }}"}]
+    status_code: [204]
+    validate_certs: "{{ identity_validate_certs }}"
+  loop: "{{ identity_demo_users }}"
+  loop_control:
+    index_var: idx
+    label: "{{ item.username }}"

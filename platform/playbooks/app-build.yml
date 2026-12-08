@@ -1,0 +1,63 @@
+---
+# Build an app's image on the cluster from demos/<name>/app/ (a Dockerfile build). No outside registry needed.
+#   ansible-playbook playbooks/app-build.yml -e app=<name>      (usually: ./iis up <name>)
+- name: Build the app image on the cluster
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Check the app name and that it has source to build
+      ansible.builtin.stat:
+        path: "{{ demos_dir }}/{{ app }}/app/Dockerfile"
+      register: _src
+
+    - name: Stop if there is nothing to build
+      ansible.builtin.assert:
+        that: _src.stat.exists
+        fail_msg: "demos/{{ app }}/app/Dockerfile not found. Create the app with: ./iis new {{ app }}"
+        quiet: true
+
+    - name: Create the build namespace
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ build_namespace }}"
+            labels: {app.kubernetes.io/part-of: iis-ai-demo-framework}
+
+    - name: Create the image stream and build config
+      kubernetes.core.k8s:
+        definition:
+          - apiVersion: image.openshift.io/v1
+            kind: ImageStream
+            metadata: {name: "{{ app }}", namespace: "{{ build_namespace }}"}
+          - apiVersion: build.openshift.io/v1
+            kind: BuildConfig
+            metadata: {name: "{{ app }}", namespace: "{{ build_namespace }}"}
+            spec:
+              source: {type: Binary}
+              strategy:
+                type: Docker
+                dockerStrategy: {}
+              output:
+                to: {kind: ImageStreamTag, name: "{{ app }}:latest"}
+
+    - name: Upload the source and build (waits for the result)
+      ansible.builtin.command:
+        argv:
+          - "{{ ocp_bin_dir }}/oc"
+          - start-build
+          - "{{ app }}"
+          - "--from-dir={{ demos_dir }}/{{ app }}/app"
+          - "--namespace={{ build_namespace }}"
+          - --follow
+          - --wait
+      register: _build
+      changed_when: true
+
+    - name: Show the end of the build log
+      ansible.builtin.debug:
+        msg: "{{ _build.stdout_lines[-5:] }}"

@@ -1,0 +1,70 @@
+---
+# Adds apps to the shared platform. For each enabled app manifest this creates a namespace that can only
+# reach the gateways and the identity provider, a sign-in client with the app's roles, and a registration the
+# gateways read to enforce the app's roles, data classes and quotas. The app holds no provider keys.
+- name: Load the policy and the app manifests
+  ansible.builtin.include_role:
+    name: policy
+    tasks_from: load.yml
+
+- name: Check the manifests before changing the cluster
+  ansible.builtin.include_role:
+    name: policy
+    tasks_from: check.yml
+
+- name: Choose the apps to onboard
+  ansible.builtin.set_fact:
+    _onboard: >-
+      {{ _apps | selectattr('enabled') | selectattr('name', 'equalto', app) | list
+         if app | length > 0 else _apps | selectattr('enabled') | list }}
+
+- name: Stop if the named app is missing or switched off
+  ansible.builtin.assert:
+    that: _onboard | length > 0
+    fail_msg: "No enabled app matches '{{ app }}'. Check demos/{{ app }}/demo.yml and that it has enabled: true."
+    quiet: true
+
+- name: Get a Keycloak admin token
+  ansible.builtin.include_role:
+    name: app_onboard
+    tasks_from: token.yml
+
+- name: Onboard each app
+  ansible.builtin.include_tasks: onboard_one.yml
+  loop: "{{ _onboard }}"
+  loop_control:
+    loop_var: a
+    label: "{{ a.name }}"
+
+- name: Check each onboarded app against the platform contract
+  ansible.builtin.include_tasks: conformance.yml
+  loop: "{{ _onboard }}"
+  loop_control:
+    loop_var: a
+    label: "{{ a.name }}"
+
+- name: Build the registry of enabled apps
+  ansible.builtin.set_fact:
+    _registry: "{{ _registry | default({}) | combine({item.name ~ '.yml': {'app': item} | to_nice_yaml}) }}"
+  loop: "{{ _apps | selectattr('enabled') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Publish the app registry the gateways read
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: iis-apps
+        namespace: "{{ item }}"
+        labels: {app.kubernetes.io/part-of: iis-ai-demo-framework}
+      data: "{{ _registry }}"
+  loop: "{{ policy_namespaces }}"
+
+- name: Where to find each app
+  ansible.builtin.debug:
+    msg: "{{ item.display_name }}: https://{{ item.hostname_prefix }}.{{ apps_domain }}  ({{ 'deployed' if item.image | length > 0 else 'registered, no image set yet' }})"
+  loop: "{{ _onboard }}"
+  loop_control:
+    label: "{{ item.name }}"

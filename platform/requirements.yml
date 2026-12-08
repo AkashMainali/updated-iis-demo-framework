@@ -1,0 +1,6 @@
+---
+# Tested with amazon.aws 12.x and kubernetes.core 6.x.
+collections:
+  - name: amazon.aws
+  - name: kubernetes.core
+  - name: ansible.posix

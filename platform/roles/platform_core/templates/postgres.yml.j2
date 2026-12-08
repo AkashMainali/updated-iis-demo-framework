@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ db.name }}
+  namespace: {{ db.namespace }}
+spec:
+  clusterIP: None
+  selector: {app: {{ db.name }}}
+  ports:
+    - {name: pg, port: 5432}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ db.name }}
+  namespace: {{ db.namespace }}
+spec:
+  serviceName: {{ db.name }}
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ db.name }}}
+  template:
+    metadata:
+      labels: {app: {{ db.name }}}
+    spec:
+      containers:
+        - name: postgres
+          image: {{ platform_postgres_image }}
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRESQL_USER, valueFrom: {secretKeyRef: {name: iis-{{ db.name }}, key: username}}}
+            - {name: POSTGRESQL_PASSWORD, valueFrom: {secretKeyRef: {name: iis-{{ db.name }}, key: password}}}
+            - {name: POSTGRESQL_DATABASE, valueFrom: {secretKeyRef: {name: iis-{{ db.name }}, key: database}}}
+          readinessProbe:
+            exec: {command: [/usr/libexec/check-container]}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/pgsql/data}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: {{ platform_postgres_storage }}}}

@@ -1,0 +1,10 @@
+---
+# Check, build and onboard one app in one go: ansible-playbook playbooks/app-up.yml -e app=<name>  (./iis up <name>)
+- name: Check the app against the policy and the contract
+  ansible.builtin.import_playbook: 41-policy-check.yml
+
+- name: Build the image
+  ansible.builtin.import_playbook: app-build.yml
+
+- name: Onboard and check the app
+  ansible.builtin.import_playbook: app-add.yml

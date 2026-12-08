@@ -1,0 +1,11 @@
+---
+# Namespaces, databases and the evidence table, then sign-in (Keycloak) with the roles from policy/access.yml.
+- name: Build the platform core and identity
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - policy
+    - platform_core
+    - identity

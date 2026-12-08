@@ -1,0 +1,15 @@
+---
+# Add or update one app: ansible-playbook playbooks/app-add.yml -e app=<name>
+- name: Onboard one app
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  pre_tasks:
+    - name: Name the app
+      ansible.builtin.assert:
+        that: app is defined and app | length > 0
+        fail_msg: "Pass the app name: -e app=<name> (the file demos/<name>/demo.yml must exist)."
+        quiet: true
+  roles:
+    - app_onboard

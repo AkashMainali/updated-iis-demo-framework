@@ -1,0 +1,31 @@
+---
+# Takes the example of kind olm_example.kind from the installed CSV's alm-examples
+# annotation (the same default the OpenShift console pre-fills) and applies it.
+- name: "Read the installed CSV for {{ olm_example.kind }}"
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: ClusterServiceVersion
+    name: "{{ _olm_sub.resources[0].status.installedCSV }}"
+    namespace: "{{ olm_namespace }}"
+  register: _olm_csv_full
+
+- name: "Pick the example for {{ olm_example.kind }}"
+  ansible.builtin.set_fact:
+    _olm_example: >-
+      {{ _olm_csv_full.resources[0].metadata.annotations['alm-examples'] | from_json
+      | selectattr('kind', 'equalto', olm_example.kind) | list | first }}
+
+- name: "Apply name and namespace overrides for {{ olm_example.kind }}"
+  ansible.builtin.set_fact:
+    _olm_example_final: >-
+      {{ _olm_example | combine({'metadata': (_olm_example.metadata
+      | combine({'name': olm_example.name} if olm_example.name is defined else {})
+      | combine({'namespace': olm_example.namespace} if olm_example.namespace is defined else {}))}) }}
+
+- name: "Create the operand {{ olm_example.kind }}"
+  kubernetes.core.k8s:
+    definition: "{{ _olm_example_final }}"
+  register: _olm_example_result
+  until: _olm_example_result is succeeded
+  retries: 12
+  delay: 10

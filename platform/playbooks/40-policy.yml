@@ -1,0 +1,8 @@
+---
+- name: Apply the gateway policy (access, guardrails, routing, audit) from the policy files
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - policy

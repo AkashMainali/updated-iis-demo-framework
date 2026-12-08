@@ -1,0 +1,45 @@
+---
+# The policy is declarative: these files are the source of truth, and this step makes the
+# cluster match them. Re-run it after any change to a file in policy/.
+- name: Checksum the policy files
+  ansible.builtin.stat:
+    path: "{{ policy_dir }}/{{ item }}"
+    checksum_algorithm: sha256
+  register: _policy_sums
+  loop: "{{ policy_files }}"
+
+- name: Work out a version label from the content of the policy files
+  ansible.builtin.set_fact:
+    _policy_version: "{{ _policy_sums.results | map(attribute='stat.checksum') | join('') | hash('sha256') | truncate(12, True, '') }}"
+
+- name: Create the platform namespaces that hold policy
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+  loop: "{{ policy_namespaces }}"
+
+- name: Apply each policy file as a ConfigMap in each namespace
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "iis-policy-{{ item.1 | regex_replace('\\.yml$', '') }}"
+        namespace: "{{ item.0 }}"
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+          iis.policy/kind: "{{ item.1 | regex_replace('\\.yml$', '') }}"
+        annotations:
+          iis.policy/version: "{{ _policy_version }}"
+      data:
+        policy.yml: "{{ lookup('ansible.builtin.file', policy_dir ~ '/' ~ item.1) }}"
+  loop: "{{ policy_namespaces | product(policy_files) | list }}"
+  loop_control:
+    label: "{{ item.0 }}/{{ item.1 }}"

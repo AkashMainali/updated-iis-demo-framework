@@ -1,0 +1,8 @@
+---
+- name: Install Red Hat OpenShift AI
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - openshift_ai

@@ -1,0 +1,78 @@
+---
+# Namespaces, generated database passwords, the two Postgres databases, and the evidence table.
+- name: Load the policy (the evidence table follows its audit fields)
+  ansible.builtin.include_role:
+    name: policy
+    tasks_from: load.yml
+
+- name: Create the platform namespaces
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+  loop: "{{ ['iis-identity', 'iis-gateway', 'iis-data', 'iis-evidence'] }}"
+
+- name: Create the secrets directory
+  ansible.builtin.file:
+    path: "{{ secrets_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Generate a password for each database once, and keep it
+  ansible.builtin.copy:
+    dest: "{{ secrets_dir }}/{{ item.name }}.password"
+    content: "{{ lookup('ansible.builtin.password', '/dev/null length=24 chars=ascii_letters,digits') }}"
+    mode: "0600"
+    force: false
+  loop: "{{ platform_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the database secrets
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "iis-{{ item.name }}"
+        namespace: "{{ item.namespace }}"
+      type: Opaque
+      stringData:
+        username: "{{ item.user }}"
+        database: "{{ item.database }}"
+        host: "{{ item.name }}.{{ item.namespace }}.svc"
+        password: "{{ lookup('ansible.builtin.file', secrets_dir ~ '/' ~ item.name ~ '.password') }}"
+  loop: "{{ platform_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Run the databases
+  kubernetes.core.k8s:
+    definition: "{{ lookup('ansible.builtin.template', 'postgres.yml.j2') | from_yaml_all | list }}"
+  loop: "{{ platform_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    db: "{{ item }}"
+
+- name: Wait for the databases to be ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ item.name }}"
+    namespace: "{{ item.namespace }}"
+  register: _db
+  until: _db.resources | length > 0 and (_db.resources[0].status.readyReplicas | default(0)) >= 1
+  retries: 60
+  delay: 10
+  loop: "{{ platform_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the evidence table from the required audit fields
+  ansible.builtin.include_tasks: evidence_table.yml

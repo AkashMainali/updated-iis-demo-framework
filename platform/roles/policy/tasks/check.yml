@@ -1,0 +1,9 @@
+---
+- name: Check the policy files
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Check the platform rules (destinations, data gateway, private space)
+  ansible.builtin.import_tasks: validate_platform.yml
+
+- name: Check the app manifests against the policy
+  ansible.builtin.import_tasks: validate_apps.yml

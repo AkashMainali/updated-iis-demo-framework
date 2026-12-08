@@ -1,0 +1,60 @@
+---
+- name: "Create the namespace for {{ a.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "iis-app-{{ a.name }}"
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+          iis.app/name: "{{ a.name }}"
+
+- name: "Limit network access (DNS, gateways and sign-in only) for {{ a.name }}"
+  kubernetes.core.k8s:
+    definition: "{{ lookup('ansible.builtin.template', 'networkpolicy.yml.j2') | from_yaml_all | list }}"
+
+- name: "Create the sign-in client for {{ a.name }}"
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body:
+      clientId: "{{ a.name }}"
+      name: "{{ a.display_name }}"
+      publicClient: true
+      standardFlowEnabled: true
+      redirectUris: ["https://{{ a.hostname_prefix }}.{{ apps_domain }}/*"]
+      webOrigins: ["https://{{ a.hostname_prefix }}.{{ apps_domain }}"]
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+
+- name: "Register the app with the gateways: {{ a.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "iis-app-{{ a.name }}"
+        namespace: iis-gateway
+        labels: {app.kubernetes.io/part-of: iis-ai-demo-framework, iis.app/name: "{{ a.name }}"}
+      data:
+        app.yml: "{{ {'app': a} | to_nice_yaml }}"
+
+- name: "Let the app namespace pull its image for {{ a.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: "pull-{{ a.name }}"
+        namespace: "{{ build_namespace }}"
+      roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:image-puller"}
+      subjects:
+        - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:iis-app-{{ a.name }}"}
+  when: a.image == 'internal'
+
+- name: "Deploy the app {{ a.name }}"
+  ansible.builtin.include_tasks: deploy_one.yml
+  when: a.image | length > 0

@@ -1,0 +1,16 @@
+{#- One entry per app, feature, model call and data class, with whether an enabled destination can serve it. -#}
+{%- set ns = namespace(out=[]) -%}
+{%- for a in _apps -%}
+{%- for f in a.features | default([]) -%}
+{%- for c in f.model_calls | default([]) -%}
+{%- for k in c.data_classes -%}
+{%- set ok = namespace(v=false) -%}
+{%- for d in routing_destinations if d.enabled and d.name in _class_rules[k] and c.capability in d.capabilities -%}
+{%- set ok.v = true -%}
+{%- endfor -%}
+{%- set ns.out = ns.out + [{'app': a.name, 'feature': f.name, 'enabled': (a.enabled | bool) and (f.enabled | bool), 'capability': c.capability, 'class': k, 'ok': ok.v}] -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- endfor -%}
+{{ ns.out | to_json }}

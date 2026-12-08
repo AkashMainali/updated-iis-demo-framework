@@ -1,0 +1,39 @@
+---
+- name: "Set the settings every app receives for {{ a.name }}"
+  ansible.builtin.set_fact:
+    _base_env:
+      - {name: IIS_GATEWAY_URL, value: "http://user-gateway.iis-gateway.svc:8080"}
+      - {name: IIS_DATA_GATEWAY_URL, value: "http://approved-catalog.iis-data.svc:8080"}
+      - {name: IIS_OIDC_ISSUER, value: "https://{{ identity_hostname }}/realms/{{ identity_realm }}"}
+      - {name: IIS_OIDC_CLIENT_ID, value: "{{ a.name }}"}
+
+- name: "Run the app {{ a.name }}"
+  kubernetes.core.k8s:
+    definition:
+      - apiVersion: apps/v1
+        kind: Deployment
+        metadata: {name: "{{ a.name }}", namespace: "iis-app-{{ a.name }}"}
+        spec:
+          replicas: 1
+          selector: {matchLabels: {app: "{{ a.name }}"}}
+          template:
+            metadata: {labels: {app: "{{ a.name }}"}}
+            spec:
+              containers:
+                - name: "{{ a.name }}"
+                  image: "{{ (internal_registry ~ '/' ~ build_namespace ~ '/' ~ a.name ~ ':latest') if a.image == 'internal' else a.image }}"
+                  ports: [{containerPort: "{{ a.port }}"}]
+                  env: "{{ _base_env + (a.env | default({}) | dict2items(key_name='name', value_name='value')) }}"
+      - apiVersion: v1
+        kind: Service
+        metadata: {name: "{{ a.name }}", namespace: "iis-app-{{ a.name }}"}
+        spec:
+          selector: {app: "{{ a.name }}"}
+          ports: [{port: "{{ a.port }}", targetPort: "{{ a.port }}"}]
+      - apiVersion: route.openshift.io/v1
+        kind: Route
+        metadata: {name: "{{ a.name }}", namespace: "iis-app-{{ a.name }}"}
+        spec:
+          host: "{{ a.hostname_prefix }}.{{ apps_domain }}"
+          to: {kind: Service, name: "{{ a.name }}"}
+          tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

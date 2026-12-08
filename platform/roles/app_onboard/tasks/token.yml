@@ -1,0 +1,22 @@
+---
+- name: Read the Keycloak admin credentials
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: iis-keycloak-initial-admin
+    namespace: "{{ identity_namespace }}"
+  register: _kcadmin
+  no_log: true
+
+- name: Get an admin token
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: "{{ _kcadmin.resources[0].data.username | b64decode }}"
+      password: "{{ _kcadmin.resources[0].data.password | b64decode }}"
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _kctoken
+  no_log: true

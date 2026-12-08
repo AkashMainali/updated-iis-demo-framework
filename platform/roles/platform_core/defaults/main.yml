@@ -1,0 +1,4 @@
+---
+platform_databases:
+  - { name: identity-db, namespace: iis-identity, database: keycloak, user: keycloak }
+  - { name: evidence-db, namespace: iis-evidence, database: evidence, user: evidence }

@@ -1,0 +1,44 @@
+---
+# Destroys the cluster (from the installer host), then removes the installer host and what was made for it.
+#
+#   ansible-playbook playbooks/bastion-teardown.yml -e confirm_destroy=iis-demo
+- name: Find the installer host
+  hosts: localhost
+  gather_facts: false
+  vars_prompt:
+    - name: aws_region
+      prompt: AWS region
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'AWS_REGION') }}"
+    - name: aws_profile
+      prompt: AWS CLI profile (empty uses your default credentials)
+      private: false
+      default: "{{ lookup('ansible.builtin.env', 'AWS_PROFILE') }}"
+  module_defaults:
+    group/aws:
+      region: "{{ aws_region }}"
+      profile: "{{ aws_profile | default(omit, true) }}"
+  roles:
+    - role: bastion
+      vars:
+        bastion_action: find
+
+- name: Destroy the cluster from the installer host
+  hosts: iis_bastion
+  gather_facts: false
+  roles:
+    - role: bastion
+      vars:
+        bastion_action: destroy_cluster
+
+- name: Remove the installer host
+  hosts: localhost
+  gather_facts: false
+  module_defaults:
+    group/aws:
+      region: "{{ aws_region }}"
+      profile: "{{ aws_profile | default(omit, true) }}"
+  roles:
+    - role: bastion
+      vars:
+        bastion_action: delete

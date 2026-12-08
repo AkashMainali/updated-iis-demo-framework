@@ -1,0 +1,18 @@
+---
+# Generic "install an operator from OperatorHub" role. Reuse it for any later operator
+# (Keycloak, cert-manager, Kueue, ...): include it with different values.
+olm_namespace: ""
+olm_package: ""
+# Empty means "use the package's default channel".
+olm_channel: ""
+olm_source: redhat-operators
+olm_source_namespace: openshift-marketplace
+# Empty means all namespaces (AllNamespaces install mode).
+olm_target_namespaces: []
+olm_install_plan_approval: Automatic
+olm_namespace_labels: {}
+# Operand examples to create from the operator's own alm-examples, for example
+# [{kind: NodeFeatureDiscovery}] or [{kind: ClusterPolicy}]. Optional per item: name, namespace.
+olm_operand_examples: []
+olm_wait_retries: 60
+olm_wait_delay: 10

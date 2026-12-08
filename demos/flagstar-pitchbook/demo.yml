@@ -1,0 +1,42 @@
+---
+# Flagstar Banker Workbench: the pitch book assistant. Home, Pitch books, My playbook, Team library.
+# The bank owns the format and disclosures, numbers are calculated by software from approved sources
+# (the AI writes the words), and the banker owns the story and style.
+app:
+  name: flagstar-pitchbook
+  display_name: Banker Workbench (pitch book assistant)
+  enabled: true
+  hostname_prefix: workbench
+  image: ""
+  port: 8080
+  roles: [banker, reviewer]
+  data_classes: [public, tokenized, banker_private]
+  reads_from: approved_catalog
+  depends_on: []
+  quotas:
+    requests_per_minute: 60
+    tokens_per_day: 500000
+  env: {}
+  # A banker's playbook: past pitch books, style choices and private notes. Private to the banker.
+  private_store:
+    data_class: banker_private
+  features:
+    - name: pitch_books
+      enabled: true
+      model_calls:
+        - capability: chat
+          data_classes: [tokenized, public]
+    # Playbook creation: the banker adds past books, picks a style, and the assistant learns from edits.
+    # Playbook content never leaves the bank, so it needs an in-bank model. Turn this on together with the
+    # local model (routing.yml: local-model enabled, and gpu_enabled: true).
+    - name: my_playbook
+      enabled: false
+      model_calls:
+        - capability: chat
+          data_classes: [banker_private, tokenized]
+        - capability: embeddings
+          data_classes: [banker_private]
+    # Sharing a page with the team does not call a model; access.yml controls who can see it.
+    - name: team_library
+      enabled: true
+      model_calls: []

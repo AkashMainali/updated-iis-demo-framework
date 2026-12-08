@@ -1,0 +1,42 @@
+---
+# Stop or start the cluster's EC2 instance to save money when you are not using it.
+#   ansible-playbook playbooks/power.yml -e power_state=stopped
+#   ansible-playbook playbooks/power.yml -e power_state=running
+# Stopped instances still cost for their disks, but not for compute.
+# Read Red Hat's graceful shutdown guidance first; do not stop a brand-new cluster
+# in its first day (certificate rotation).
+- name: Stop or start the cluster instance
+  hosts: localhost
+  gather_facts: false
+  vars:
+    power_state: ""
+  tasks:
+    - name: Require power_state
+      ansible.builtin.assert:
+        that: power_state in ['stopped', 'running']
+        fail_msg: "Pass -e power_state=stopped or -e power_state=running"
+        quiet: true
+
+    - name: Read the cluster metadata
+      ansible.builtin.slurp:
+        src: "{{ cluster_dir }}/metadata.json"
+      register: _metadata
+
+    - name: Find the cluster id
+      ansible.builtin.set_fact:
+        infra_id: "{{ (_metadata.content | b64decode | from_json).infraID }}"
+
+    - name: Set the instance power state
+      amazon.aws.ec2_instance:
+        region: "{{ aws_region }}"
+        filters:
+          "tag:kubernetes.io/cluster/{{ infra_id }}": owned
+          instance-state-name: ["running", "stopped", "stopping", "pending"]
+        state: "{{ power_state }}"
+        wait: true
+
+    - name: Next step
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Give the cluster 10 to 15 minutes to come back, then run playbooks/status.yml.'
+          if power_state == 'running' else 'Instance stopped.' }}

@@ -1,0 +1,3 @@
+---
+# Set app to onboard a single app (playbooks/app-add.yml -e app=<name>). Empty means every enabled app.
+app: ""

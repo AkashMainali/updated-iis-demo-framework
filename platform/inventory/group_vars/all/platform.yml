@@ -1,0 +1,77 @@
+---
+# =====================================================================
+# Platform: the shared services every app connects through (user gateway, data gateway, evidence plane)
+# =====================================================================
+# Wildcard domain that every route on the cluster uses.
+apps_domain: "apps.{{ cluster_name }}.{{ base_domain }}"
+
+# Namespaces that receive the policy files and the app registry, so every service reads the same rules.
+policy_namespaces: [iis-gateway, iis-data, iis-evidence]
+
+# --- Databases (one for identity, one for the evidence plane and data gateway metadata) ---
+platform_postgres_image: registry.redhat.io/rhel9/postgresql-16:latest
+platform_postgres_storage: 10Gi
+
+# --- Identity (Keycloak through Red Hat build of Keycloak) ---
+identity_namespace: iis-identity
+identity_operator_package: rhbk-operator
+identity_operator_channel: ""  # empty uses the package's default channel
+identity_realm: iis
+identity_hostname: "keycloak.{{ apps_domain }}"
+# The demo cluster serves routes with the default self-signed ingress certificate until you replace it.
+identity_validate_certs: false
+# Demo users, one per role. Passwords are generated once and saved to secrets/demo-users.txt.
+identity_demo_users:
+  - { username: casey, role: user }
+  - { username: jordan, role: banker }
+  - { username: riley, role: reviewer }
+  - { username: avery, role: auditor }
+  - { username: sam, role: hr }
+
+# --- Service images ---
+# The user gateway, guardrails, router and data gateway services are chosen per the open gateway decision
+# (see the plan). Until an image is set here, the service is skipped and listed as "not deployed", and everything else
+# still builds. Set images in this file, or pass them with -e @service-images.yml.
+service_images:
+  user-gateway: ""
+  guardrails: ""
+  router: ""
+  intake-agent: ""
+  review-queue: ""
+  approved-catalog: ""
+  evidence-api: ""
+  audit-dashboard: ""
+  hr-dashboard: ""
+
+# Every service gets the same contract: policy files at /etc/iis-policy, the app registry at /etc/iis-apps,
+# the OIDC issuer, and (when it uses the database) the iis-evidence-db secret. See the README.
+platform_services:
+  - { name: user-gateway, namespace: iis-gateway, port: 8080, host_prefix: gateway, ui: false, capability: "access boundary and routing layer: OpenAI-compatible API, sign-in check, quotas" }
+  - { name: guardrails, namespace: iis-gateway, port: 8080, host_prefix: "", ui: false, capability: "guardrail plane: PII and policy checks on prompts and answers, independent of the model" }
+  - { name: router, namespace: iis-gateway, port: 8080, host_prefix: "", ui: false, capability: "routing layer: data class decides the destination by rule" }
+  - { name: intake-agent, namespace: iis-data, port: 8080, host_prefix: "", ui: false, capability: "data gateway: screens uploads and requests for PII, tokenizes" }
+  - { name: review-queue, namespace: iis-data, port: 8080, host_prefix: review, ui: true, capability: "data gateway: reviewer screen for uploads and flagged user requests" }
+  - { name: approved-catalog, namespace: iis-data, port: 8080, host_prefix: "", ui: false, capability: "data gateway: verified catalog with provenance and permissions" }
+  - { name: evidence-api, namespace: iis-evidence, port: 8080, host_prefix: "", ui: false, capability: "evidence plane: writes and queries audit records" }
+  - { name: audit-dashboard, namespace: iis-evidence, port: 8080, host_prefix: audit, ui: true, capability: "evidence plane: auditor screen" }
+  - { name: hr-dashboard, namespace: iis-evidence, port: 8080, host_prefix: hr, ui: true, capability: "evidence plane: HR usage dashboard" }
+
+# =====================================================================
+# Policy and app manifests (shared by every role, so they live here and not in a role)
+# =====================================================================
+policy_dir: "{{ project_dir }}/policy"
+policy_files:
+  - data-classes.yml
+  - routing.yml
+  - guardrails.yml
+  - access.yml
+  - audit.yml
+  - data-gateway.yml
+  - app-contract.yml
+
+# =====================================================================
+# Building apps on the cluster (./iis up). Builds run in their own namespace so an app's namespace never needs
+# network access to the image registry.
+# =====================================================================
+build_namespace: iis-build
+internal_registry: image-registry.openshift-image-registry.svc:5000

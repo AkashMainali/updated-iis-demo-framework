@@ -1,0 +1,25 @@
+---
+# {{ display_name }}. Created with: ./iis new {{ app }}
+# Edit this file, then run ./iis check {{ app }}. The check says exactly what is wrong or what to enable.
+app:
+  name: {{ app }}
+  display_name: {{ display_name }}
+  enabled: true
+  hostname_prefix: {{ app }}        # served at https://{{ app }}.<apps domain of the cluster>
+  image: internal                   # built from demos/{{ app }}/app/ on the cluster by ./iis up. "" = register only.
+  port: 8080
+  roles: [user]                     # who may sign in; roles are defined in policy/access.yml
+  data_classes: [public, tokenized] # classes this app may handle; see policy/data-classes.yml
+  reads_from: approved_catalog
+  depends_on: []
+  quotas:
+    requests_per_minute: 30
+    tokens_per_day: 200000
+  env: {}                           # non-secret settings only
+  # private_store: { data_class: banker_private }   # a private per-user space; needs an in-bank model
+  features:
+    - name: example_feature         # rename it, and use the same name in app.py
+      enabled: true
+      model_calls:                  # every model call: what it needs and what it sends
+        - capability: chat
+          data_classes: [tokenized, public]

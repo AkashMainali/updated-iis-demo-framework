@@ -1,0 +1,83 @@
+---
+# Checks the policy files without needing a cluster. The key rule comes from the white paper:
+# data sensitivity is a hard limit, so a class that may not leave must not reach an external destination.
+- name: Load the policy files and app manifests
+  ansible.builtin.include_tasks: load.yml
+
+- name: Work out the names used by the checks
+  ansible.builtin.set_fact:
+    _class_names: "{{ data_classes | map(attribute='name') | list }}"
+    _blocked_classes: "{{ data_classes | rejectattr('external_allowed') | map(attribute='name') | list }}"
+    _dest_names: "{{ routing_destinations | map(attribute='name') | list }}"
+    _external_dests: "{{ routing_destinations | selectattr('location', 'equalto', 'external') | map(attribute='name') | list }}"
+    _rule_classes: "{{ routing_rules | map(attribute='data_class') | list }}"
+
+- name: Every data class has exactly one routing rule
+  ansible.builtin.assert:
+    that:
+      - (_class_names | difference(_rule_classes) | length) == 0
+      - (_rule_classes | difference(_class_names) | length) == 0
+      - (_rule_classes | unique | length) == (_rule_classes | length)
+    fail_msg: "routing.yml needs one rule per data class in data-classes.yml, and no others."
+    quiet: true
+
+- name: Routing rules only name destinations that exist
+  ansible.builtin.assert:
+    that: (item.destinations | difference(_dest_names) | length) == 0
+    fail_msg: "Rule for {{ item.data_class }} names a destination that is not defined."
+    quiet: true
+  loop: "{{ routing_rules }}"
+  loop_control:
+    label: "{{ item.data_class }}"
+
+- name: A class that may not leave never routes to an external destination
+  ansible.builtin.assert:
+    that: >-
+      item.data_class not in _blocked_classes or
+      (item.destinations | intersect(_external_dests) | length) == 0
+    fail_msg: >-
+      Class {{ item.data_class }} has external_allowed: false but its routing rule includes an external
+      destination. Remove it from routing.yml.
+    quiet: true
+  loop: "{{ routing_rules }}"
+  loop_control:
+    label: "{{ item.data_class }}"
+
+- name: The routing settings are valid
+  ansible.builtin.assert:
+    that:
+      - routing_strategy in ['rules', 'semantic']
+      - routing_default_destination in _dest_names
+    fail_msg: "routing_strategy must be rules or semantic, and the default destination must be defined."
+    quiet: true
+
+- name: Guardrails are independent of the model and cover PII both ways
+  ansible.builtin.assert:
+    that:
+      - guardrails_independent_of_model | bool
+      - guardrails_inbound | selectattr('check', 'equalto', 'pii') | list | length > 0
+      - guardrails_outbound | selectattr('check', 'equalto', 'pii') | list | length > 0
+      - (guardrails_inbound + guardrails_outbound) | map(attribute='action') | difference(['block', 'flag_for_review', 'log']) | length == 0
+    fail_msg: "guardrails.yml must keep the detectors independent, check PII in and out, and use known actions."
+    quiet: true
+
+- name: Applications hold no provider keys
+  ansible.builtin.assert:
+    that: not (access_apps_hold_provider_keys | bool)
+    fail_msg: "access.yml must keep access_apps_hold_provider_keys: false."
+    quiet: true
+
+- name: Policy files contain no secrets
+  ansible.builtin.assert:
+    that: not (lookup('ansible.builtin.file', policy_dir ~ '/' ~ item) is search('(?i)(api[_-]?key|secret|password)\s*:\s*\S'))
+    fail_msg: "{{ item }} looks like it holds a secret. Policy files are plain, shared files; keep secrets out."
+    quiet: true
+  loop: "{{ policy_files }}"
+
+- name: The audit record has the fields the screens need
+  ansible.builtin.assert:
+    that: >-
+      ['timestamp', 'caller', 'data_class', 'rails_fired', 'decision', 'destination', 'tokens']
+      | difference(audit_required_fields) | length == 0
+    fail_msg: "audit.yml is missing a required field."
+    quiet: true

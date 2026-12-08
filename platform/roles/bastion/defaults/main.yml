@@ -1,0 +1,4 @@
+---
+bastion_action: create
+bastion_project_dir: /home/ec2-user/updated-iis-demo-framework
+bastion_platform_dir: "{{ bastion_project_dir }}/platform"

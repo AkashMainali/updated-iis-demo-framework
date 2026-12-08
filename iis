@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# One command for working on demos on the platform. Run it from the repository root.
+#   ./iis new <name> ["Display name"]   create a demo in demos/<name>/ from the starter (no cluster needed)
+#   ./iis check                         check every demo against the policy and the app contract (no cluster)
+#   ./iis dev <name>                    run the demo on this machine against a stand-in gateway (no cluster)
+#   ./iis up <name>                     check, build on the cluster, onboard, run conformance
+#   ./iis status <name>                 pods, URL, last log lines
+#   ./iis remove <name>                 take the demo off the cluster
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)"
+cmd="${1:-help}"; app="${2:-}"
+need_app() { [ -n "$app" ] || { echo "Give the demo name: ./iis $cmd <name>" >&2; exit 2; }; }
+play() { ( cd "$root/platform" && ansible-playbook "$@" ); }
+
+case "$cmd" in
+  new)
+    need_app
+    name="${3:-}"
+    if [ -n "$name" ]; then
+      play playbooks/app-new.yml -e "app=$app" -e "display_name='$name'"
+    else
+      play playbooks/app-new.yml -e "app=$app"
+    fi ;;
+  check)
+    play playbooks/41-policy-check.yml ;;
+  dev)
+    need_app
+    [ -f "$root/demos/$app/demo.yml" ] || { echo "demos/$app/demo.yml not found. Create it with: ./iis new $app" >&2; exit 1; }
+    port="${IIS_DEV_GATEWAY_PORT:-8099}"; app_port="${IIS_DEV_APP_PORT:-8080}"
+    python3 -c "import yaml" 2>/dev/null || { echo "Needs PyYAML: pip install pyyaml" >&2; exit 1; }
+    python3 "$root/platform/demo-kit/mock-gateway/mock_gateway.py" \
+      --policy-dir "$root/platform/policy" --demos-dir "$root/demos" --port "$port" &
+    gw=$!; trap 'kill $gw 2>/dev/null || true' EXIT
+    sleep 1
+    echo "Demo on http://localhost:$app_port  (stand-in gateway on port $port; its decisions print below)"
+    ( cd "$root/demos/$app/app" && IIS_GATEWAY_URL="http://localhost:$port" IIS_APP_NAME="$app" PORT="$app_port" python3 app.py ) ;;
+  up)
+    need_app; play playbooks/app-up.yml -e "app=$app" ;;
+  status)
+    need_app; play playbooks/app-status.yml -e "app=$app" ;;
+  remove)
+    need_app; play playbooks/app-remove.yml -e "app=$app" ;;
+  *)
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

@@ -1,0 +1,18 @@
+---
+# Guardrail plane. The detectors run independently of the model being called, and every
+# decision is logged (see audit.yml). Actions: block, flag_for_review or log.
+guardrails_independent_of_model: true
+guardrails_inbound:
+  - check: prompt_injection
+    action: block
+  - check: pii
+    action: flag_for_review
+  - check: sensitive_topics
+    action: flag_for_review
+guardrails_outbound:
+  - check: pii
+    action: block
+  - check: harmful_content
+    action: block
+  - check: unsupported_claims
+    action: log

@@ -1,0 +1,9 @@
+# Never commit these: cluster state, kubeconfigs, pull secret, passwords, SSH keys.
+platform/.work/
+platform/secrets/
+platform/collections/
+platform/.ansible/
+.venv/
+*.retry
+__pycache__/
+.DS_Store

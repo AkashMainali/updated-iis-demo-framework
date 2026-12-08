@@ -1,0 +1,9 @@
+---
+# The olm_operator role deliberately uses short olm_* inputs, and the _-prefixed
+# registered variables are internal to each role.
+skip_list:
+  - var-naming[no-role-prefix]
+exclude_paths:
+  - .work/
+  - collections/
+  - secrets/

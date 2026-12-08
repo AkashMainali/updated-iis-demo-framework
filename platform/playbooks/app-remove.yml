@@ -1,0 +1,55 @@
+---
+# Remove one app: ansible-playbook playbooks/app-remove.yml -e app=<name>
+# Deletes the app's namespace and registration and its sign-in client. Policy and other apps are untouched.
+- name: Remove one app
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Name the app
+      ansible.builtin.assert:
+        that: app is defined and app is match('^[a-z0-9-]+$')
+        fail_msg: "Pass the app name: -e app=<name>."
+        quiet: true
+
+    - name: Delete the app namespace
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: "iis-app-{{ app }}"
+        wait: true
+
+    - name: Delete the registration
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: ConfigMap
+        name: "iis-app-{{ app }}"
+        namespace: iis-gateway
+
+    - name: Get an admin token
+      ansible.builtin.include_role:
+        name: app_onboard
+        tasks_from: token.yml
+
+    - name: Find the sign-in client
+      ansible.builtin.uri:
+        url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients?clientId={{ app }}"
+        headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+        validate_certs: "{{ identity_validate_certs }}"
+      register: _client
+
+    - name: Delete the sign-in client
+      ansible.builtin.uri:
+        url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients/{{ _client.json[0].id }}"
+        method: DELETE
+        headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+        status_code: [204]
+        validate_certs: "{{ identity_validate_certs }}"
+      when: _client.json | length > 0
+
+    - name: Remind to switch the manifest off
+      ansible.builtin.debug:
+        msg: "Set enabled: false in demos/{{ app }}/demo.yml, or the next run of 60-apps.yml will add it back."

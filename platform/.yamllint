@@ -1,0 +1,9 @@
+---
+extends: default
+rules:
+  line-length:
+    max: 200
+  truthy: disable
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1

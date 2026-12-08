@@ -1,0 +1,101 @@
+---
+# =====================================================================
+# 1. Set these before the first run
+# =====================================================================
+# AWS region. Defaults to the AWS_REGION environment variable.
+aws_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') }}"
+
+# A PUBLIC Route 53 hosted zone in this AWS account, for example demo.example.com.
+# The cluster gets api.<cluster_name>.<base_domain> and *.apps.<cluster_name>.<base_domain>.
+base_domain: ""
+
+# =====================================================================
+# 2. Cluster
+# =====================================================================
+# Lowercase letters, digits and hyphens, 2 to 27 characters. Cannot be changed later.
+cluster_name: iis-demo
+
+# stable-4.22 follows the latest 4.22.z. Pin an exact version (for example 4.22.5) once you have a
+# cluster you want to be able to rebuild identically.
+# 4.22 is the newest OpenShift that OpenShift AI 3.5 supports (4.19.9+, 4.20, 4.21 and 4.22). OpenShift 5.0
+# is out but is not on that list, so it is not used here. Check Red Hat's "OpenShift AI: Supported
+# Configurations" article and change this when 5.x is supported.
+ocp_version: stable-4.22
+
+# OpenShift AI on single-node OpenShift needs at least 32 vCPUs and 128 GiB RAM.
+# The first build follows the white paper's entry stage: one node, no accelerator, every
+# request served by an external model but governed. m6i.8xlarge = 32 vCPU, 128 GiB, no GPU.
+# To add a local model later, switch to a GPU instance and set gpu_enabled: true:
+#   g5.8xlarge = 32 vCPU, 128 GiB, 1x NVIDIA A10G (24 GB), the smallest GPU size that fits.
+#   Other options: g6.8xlarge (L4), g6e.8xlarge (L40S, 256 GiB).
+# A GPU instance needs the "Running On-Demand G and VT instances" quota (at least 32 vCPUs).
+sno_instance_type: m6i.8xlarge
+sno_vcpus: 32
+sno_root_volume_gb: 300
+gpu_enabled: false
+
+# Tags on every AWS resource the installer creates (useful for cost reports).
+aws_tags:
+  Project: iis-ai-demo-framework
+  Owner: "{{ lookup('ansible.builtin.env', 'USER') }}"
+
+# Cluster admin created for you. The password is generated once and kept in secrets/.
+ocp_admin_user: ocpadmin
+ocp_admin_password: >-
+  {{ lookup('ansible.builtin.password',
+  secrets_dir ~ '/' ~ cluster_name ~ '-admin-password.txt',
+  length=24, chars=['ascii_letters', 'digits']) }}
+
+# =====================================================================
+# 3. OpenShift AI
+# =====================================================================
+# Channel of the rhods-operator package. The play lists the available channels and
+# stops with a clear message if this one does not exist.
+rhoai_channel: fast-3.x
+
+# DataScienceCluster components. Start small; switch more on as demos need them.
+# Some components need extra operators (for example kueue, ray, trainer), so they stay Removed.
+rhoai_components:
+  dashboard: { managementState: Managed }
+  workbenches: { managementState: Managed }
+  kserve: { managementState: Managed }
+  modelregistry: { managementState: Removed }
+  aipipelines: { managementState: Removed }
+  trustyai: { managementState: Removed }
+  kueue: { managementState: Removed }
+  ray: { managementState: Removed }
+  trainer: { managementState: Removed }
+  trainingoperator: { managementState: Removed }
+  feastoperator: { managementState: Removed }
+  mlflowoperator: { managementState: Removed }
+  ogx: { managementState: Removed }
+
+# =====================================================================
+# 4. RHEL installer host (used by playbooks/bastion-install.yml)
+# =====================================================================
+# The installer host is a small RHEL 9 instance in your AWS account. It runs this same project
+# against AWS, so your laptop can be closed while the cluster builds (about an hour).
+bastion_name: "{{ cluster_name }}-installer"
+bastion_instance_type: t3.large
+bastion_volume_gb: 100
+# Where SSH to the installer host is allowed from. Empty means your current public IP.
+bastion_ssh_cidr: ""
+# Red Hat's AWS account, which publishes the official RHEL images.
+rhel_ami_owner: "309956199498"
+# The role the installer host uses to create the cluster. AdministratorAccess is the simplest choice for a
+# demo account; narrow it to the OpenShift installer's permission list for anything longer lived.
+bastion_iam_policy_arn: arn:aws:iam::aws:policy/AdministratorAccess
+
+# =====================================================================
+# 5. Paths (normally leave alone)
+# =====================================================================
+project_dir: "{{ playbook_dir | dirname }}"       # the platform/ folder
+repo_dir: "{{ project_dir | dirname }}"                # the whole repository
+demos_dir: "{{ repo_dir }}/demos"                       # one folder per demo
+work_dir: "{{ project_dir }}/.work"
+secrets_dir: "{{ project_dir }}/secrets"
+cluster_dir: "{{ work_dir }}/{{ cluster_name }}"
+kubeconfig_path: "{{ cluster_dir }}/auth/kubeconfig"
+ocp_bin_dir: "{{ work_dir }}/bin/{{ ocp_version }}"
+pull_secret_file: "{{ secrets_dir }}/pull-secret.json"
+ssh_key_file: "{{ secrets_dir }}/{{ cluster_name }}_ed25519"

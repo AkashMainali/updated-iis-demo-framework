@@ -1,0 +1,6 @@
+---
+- name: Preflight checks (AWS access, domain, quotas, secrets)
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - aws_preflight

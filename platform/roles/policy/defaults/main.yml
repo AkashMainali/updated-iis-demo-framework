@@ -1,0 +1,4 @@
+---
+# policy_dir, demos_dir, policy_files and policy_namespaces are set in inventory/group_vars/all/platform.yml
+# because the platform, identity, services and app roles read them too.
+{}

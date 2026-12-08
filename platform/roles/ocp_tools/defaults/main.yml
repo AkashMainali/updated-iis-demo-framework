@@ -1,0 +1,2 @@
+---
+ocp_mirror_url: "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/{{ ocp_version }}"

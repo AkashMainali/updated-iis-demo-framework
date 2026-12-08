@@ -1,0 +1,7 @@
+---
+- name: Check the policy and the app manifests
+  ansible.builtin.import_tasks: check.yml
+
+- name: Apply the policy files to the cluster
+  ansible.builtin.import_tasks: apply.yml
+  when: policy_apply | default(true) | bool

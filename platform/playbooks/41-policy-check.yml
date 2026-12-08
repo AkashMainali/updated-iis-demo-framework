@@ -1,0 +1,9 @@
+---
+# Offline check of the files in policy/ and demos/. Needs no cluster or AWS access, so it also suits CI.
+- name: Check the policy files and app manifests
+  hosts: localhost
+  gather_facts: false
+  vars:
+    policy_apply: false
+  roles:
+    - policy

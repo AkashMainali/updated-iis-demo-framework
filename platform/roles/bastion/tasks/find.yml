@@ -1,0 +1,30 @@
+---
+- name: Find the installer host
+  amazon.aws.ec2_instance_info:
+    filters:
+      tag:Name: "{{ bastion_name }}"
+      instance-state-name: [running, stopped, pending]
+  register: _found
+
+- name: Require the installer host to be running so the cluster can be destroyed first
+  ansible.builtin.assert:
+    that: _found.instances | length == 0 or _found.instances[0].state.name == 'running'
+    fail_msg: >-
+      The installer host exists but is not running. Start it in the EC2 console and run this again, otherwise
+      the cluster would be left behind in your AWS account.
+    quiet: true
+
+- name: Add a running installer host to the inventory
+  ansible.builtin.add_host:
+    name: "{{ _found.instances[0].public_ip_address }}"
+    groups: iis_bastion
+    ansible_user: ec2-user
+    ansible_ssh_private_key_file: "{{ secrets_dir }}/{{ bastion_name }}"
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new"
+  when:
+    - _found.instances | length > 0
+    - _found.instances[0].state.name == 'running'
+
+- name: Say what was found
+  ansible.builtin.debug:
+    msg: "{{ 'Found ' ~ bastion_name ~ ' (' ~ _found.instances[0].state.name ~ ')' if _found.instances | length > 0 else 'No installer host named ' ~ bastion_name ~ ' found.' }}"

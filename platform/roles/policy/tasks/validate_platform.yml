@@ -1,0 +1,79 @@
+---
+# Platform rules that come from the white paper and the pitch book documents. All of these run offline.
+- name: Work out the names used by the platform checks
+  ansible.builtin.set_fact:
+    _role_names: "{{ access_roles | map(attribute='name') | list }}"
+    _enabled_dests: "{{ routing_destinations | selectattr('enabled') | list }}"
+    _class_rules: "{{ dict(routing_rules | map(attribute='data_class') | zip(routing_rules | map(attribute='destinations'))) }}"
+
+- name: Destinations are well formed
+  ansible.builtin.assert:
+    that:
+      - item.location in ['external', 'local']
+      - item.capabilities | length > 0
+      - item.requires_gpu is defined
+    fail_msg: "Destination {{ item.name }} needs a location (external or local), capabilities and requires_gpu."
+    quiet: true
+  loop: "{{ routing_destinations }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: A destination that needs a GPU is only enabled when gpu_enabled is true
+  ansible.builtin.assert:
+    that: not (item.enabled | bool) or not (item.requires_gpu | bool) or (gpu_enabled | bool)
+    fail_msg: >-
+      Destination {{ item.name }} is enabled and needs a GPU, but gpu_enabled is false in
+      inventory/group_vars/all/vars.yml. Turn on the GPU build or disable the destination.
+    quiet: true
+  loop: "{{ routing_destinations }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: No data class is used to train a model
+  ansible.builtin.assert:
+    that: not (data_training_use_allowed | bool)
+    fail_msg: "data-classes.yml must keep data_training_use_allowed: false."
+    quiet: true
+
+- name: Only roles that may reveal a masked value are named for revealing
+  ansible.builtin.assert:
+    that:
+      - item in _role_names
+      - (access_roles | selectattr('name', 'equalto', item) | first).can_reveal_masked_values | bool
+    fail_msg: "Role {{ item }} is listed in data-gateway.yml for revealing masked values but is missing or lacks can_reveal_masked_values."
+    quiet: true
+  loop: "{{ data_gateway_reveal_roles }}"
+
+- name: The data gateway keeps its stage order and reviews both uploads and flagged requests
+  ansible.builtin.assert:
+    that:
+      - (data_gateway_stages | map(attribute='name') | list) == ['sources', 'screening', 'review', 'catalog']
+      - (data_gateway_stages | selectattr('name', 'equalto', 'review') | first).scopes | difference(['uploads', 'flagged_requests']) | length == 0
+      - (data_gateway_stages | selectattr('name', 'equalto', 'review') | first).scopes | length == 2
+      - access_roles | selectattr('can_review_data') | list | length > 0
+    fail_msg: "data-gateway.yml must list sources, screening, review, catalog in that order, review uploads and flagged requests, and at least one role must be able to review."
+    quiet: true
+
+- name: Screening runs on an enabled destination that is allowed to see restricted data
+  vars:
+    _screen_capability: "{{ (data_gateway_stages | selectattr('name', 'equalto', 'screening') | first).capability }}"
+    _restricted_capabilities: >-
+      {{ _enabled_dests | selectattr('name', 'in', _class_rules['restricted']) | map(attribute='capabilities') | flatten | list }}
+  ansible.builtin.assert:
+    that: _screen_capability in _restricted_capabilities
+    fail_msg: >-
+      Screening needs {{ _screen_capability }}, but no enabled destination that may see restricted data offers it.
+      Raw uploads must be screened inside the bank, so enable a local destination with that capability.
+    quiet: true
+
+- name: The private space stays private
+  ansible.builtin.assert:
+    that:
+      - access_private_space.data_class in (data_classes | map(attribute='name') | list)
+      - not ((data_classes | selectattr('name', 'equalto', access_private_space.data_class) | first).external_allowed | bool)
+      - access_private_space.default_scope == 'owner_only'
+      - not (access_private_space.leaves_bank | bool)
+      - not (access_private_space.used_to_train_others | bool)
+      - access_roles | selectattr('has_private_space') | list | length > 0
+    fail_msg: "access.yml: the private space must use a class that may not leave, default to owner_only, never leave the bank and never train others."
+    quiet: true

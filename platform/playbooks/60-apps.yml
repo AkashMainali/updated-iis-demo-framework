@@ -1,0 +1,9 @@
+---
+# Onboards every enabled demo in demos/.
+- name: Onboard the apps
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - app_onboard

@@ -1,0 +1,55 @@
+---
+# Access boundary. Every caller signs in through the identity provider; roles decide what they can do.
+# Applications never hold provider API keys: only the gateway does.
+access_identity_provider: keycloak
+access_apps_hold_provider_keys: false
+access_roles:
+  - name: user
+    can_use_models: true
+    can_upload_data: true
+    can_review_data: false
+    can_reveal_masked_values: false
+    has_private_space: false
+    can_view_audit: false
+    can_view_usage_dashboard: false
+  - name: banker
+    can_use_models: true
+    can_upload_data: true
+    can_review_data: false
+    can_reveal_masked_values: false
+    has_private_space: true
+    can_view_audit: false
+    can_view_usage_dashboard: false
+  - name: reviewer
+    can_use_models: true
+    can_upload_data: true
+    can_review_data: true  # uploads and flagged user requests
+    can_reveal_masked_values: true  # only an approved person can reveal a masked client name
+    has_private_space: false
+    can_view_audit: false
+    can_view_usage_dashboard: false
+  - name: auditor
+    can_use_models: false
+    can_upload_data: false
+    can_review_data: false
+    can_reveal_masked_values: false
+    has_private_space: false
+    can_view_audit: true
+    can_view_usage_dashboard: false
+  - name: hr
+    can_use_models: false
+    can_upload_data: false
+    can_review_data: false
+    can_reveal_masked_values: false
+    has_private_space: false
+    can_view_audit: false
+    can_view_usage_dashboard: true
+
+# A banker's playbook lives in a private space owned by that banker.
+access_private_space:
+  data_class: banker_private
+  default_scope: owner_only
+  share_unit: page  # a banker may choose to share a single page with their team
+  shareable_with: team
+  leaves_bank: false
+  used_to_train_others: false

@@ -1,0 +1,28 @@
+---
+# Re-check every enabled app on the live cluster against policy/app-contract.yml.
+# Run it any time, for example after a cluster change or before a demo.
+- name: Check that every app still follows the platform contract
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Load the policy and the app manifests
+      ansible.builtin.include_role:
+        name: policy
+        tasks_from: load.yml
+
+    - name: Get a Keycloak admin token
+      ansible.builtin.include_role:
+        name: app_onboard
+        tasks_from: token.yml
+
+    - name: Check each enabled app
+      ansible.builtin.include_role:
+        name: app_onboard
+        tasks_from: conformance.yml
+      vars:
+        a: "{{ item }}"
+      loop: "{{ _apps | selectattr('enabled') | list }}"
+      loop_control:
+        label: "{{ item.name }}"

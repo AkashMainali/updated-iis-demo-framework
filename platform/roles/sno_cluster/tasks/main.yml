@@ -1,0 +1,101 @@
+---
+- name: Create the working directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ cluster_dir }}"
+    - "{{ secrets_dir }}"
+
+- name: Create an SSH key for emergency node access
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -q
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -f
+      - "{{ ssh_key_file }}"
+      - -C
+      - "{{ cluster_name }}"
+    creates: "{{ ssh_key_file }}"
+
+- name: Read the SSH public key
+  ansible.builtin.slurp:
+    src: "{{ ssh_key_file }}.pub"
+  register: _ssh_pub
+
+- name: Check whether the cluster was already created
+  ansible.builtin.stat:
+    path: "{{ kubeconfig_path }}"
+  register: _kubeconfig
+
+- name: Render install-config.yaml
+  ansible.builtin.template:
+    src: install-config.yaml.j2
+    dest: "{{ cluster_dir }}/install-config.yaml"
+    mode: "0600"
+  no_log: true
+  when: not _kubeconfig.stat.exists
+
+# The installer deletes install-config.yaml when it runs, so keep a copy for debugging.
+- name: Keep a copy of install-config.yaml
+  ansible.builtin.copy:
+    src: "{{ cluster_dir }}/install-config.yaml"
+    dest: "{{ work_dir }}/{{ cluster_name }}-install-config.yaml.bak"
+    remote_src: true
+    mode: "0600"
+  no_log: true
+  when: not _kubeconfig.stat.exists
+
+- name: Create the cluster (about 45 to 60 minutes)
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/openshift-install"
+      - create
+      - cluster
+      - --dir
+      - "{{ cluster_dir }}"
+      - --log-level
+      - info
+  environment:
+    AWS_REGION: "{{ aws_region }}"
+  async: 7200
+  poll: 60
+  changed_when: true
+  when: not _kubeconfig.stat.exists
+
+# Returns quickly when the cluster is already up; finishes an interrupted install otherwise.
+- name: Wait for the installation to complete
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/openshift-install"
+      - wait-for
+      - install-complete
+      - --dir
+      - "{{ cluster_dir }}"
+  environment:
+    AWS_REGION: "{{ aws_region }}"
+  async: 3600
+  poll: 30
+  changed_when: false
+
+- name: Read the cluster metadata
+  ansible.builtin.slurp:
+    src: "{{ cluster_dir }}/metadata.json"
+  register: _metadata
+
+- name: Remember the cluster id
+  ansible.builtin.set_fact:
+    infra_id: "{{ (_metadata.content | b64decode | from_json).infraID }}"
+
+- name: Cluster is up
+  ansible.builtin.debug:
+    msg:
+      - "Console: https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
+      - "API: https://api.{{ cluster_name }}.{{ base_domain }}:6443"
+      - "kubeconfig: {{ kubeconfig_path }}"
+      - "kubeadmin password: {{ cluster_dir }}/auth/kubeadmin-password"

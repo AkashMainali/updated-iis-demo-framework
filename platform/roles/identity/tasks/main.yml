@@ -1,0 +1,81 @@
+---
+- name: Load the policy so the realm uses the roles in access.yml
+  ansible.builtin.include_role:
+    name: policy
+    tasks_from: load.yml
+
+- name: Install the Red Hat build of Keycloak operator
+  ansible.builtin.include_role:
+    name: olm_operator
+  vars:
+    olm_namespace: "{{ identity_namespace }}"
+    olm_package: "{{ identity_operator_package }}"
+    olm_channel: "{{ identity_operator_channel }}"
+    olm_target_namespaces: ["{{ identity_namespace }}"]
+
+- name: Generate the demo user passwords once
+  ansible.builtin.copy:
+    dest: "{{ secrets_dir }}/demo-users.txt"
+    content: |
+      {% for u in identity_demo_users %}
+      {{ u.username }} ({{ u.role }}): {{ lookup('ansible.builtin.password', '/dev/null length=14 chars=ascii_letters,digits') }}
+      {% endfor %}
+    mode: "0600"
+    force: false
+
+- name: Create the Keycloak instance
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: k8s.keycloak.org/v2alpha1
+      kind: Keycloak
+      metadata:
+        name: iis-keycloak
+        namespace: "{{ identity_namespace }}"
+      spec:
+        instances: 1
+        hostname:
+          hostname: "{{ identity_hostname }}"
+        http:
+          httpEnabled: true
+        proxy:
+          headers: xforwarded
+        ingress:
+          enabled: false
+        db:
+          vendor: postgres
+          host: "identity-db.{{ identity_namespace }}.svc"
+          usernameSecret: {name: iis-identity-db, key: username}
+          passwordSecret: {name: iis-identity-db, key: password}
+        additionalOptions:
+          - {name: http-enabled, value: "true"}
+  register: _kc
+
+- name: Expose Keycloak through an OpenShift route
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: route.openshift.io/v1
+      kind: Route
+      metadata:
+        name: iis-keycloak
+        namespace: "{{ identity_namespace }}"
+      spec:
+        host: "{{ identity_hostname }}"
+        to: {kind: Service, name: iis-keycloak-service}
+        port: {targetPort: http}
+        tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+
+- name: Wait for Keycloak to be ready
+  kubernetes.core.k8s_info:
+    api_version: k8s.keycloak.org/v2alpha1
+    kind: Keycloak
+    name: iis-keycloak
+    namespace: "{{ identity_namespace }}"
+  register: _kcs
+  until: >-
+    _kcs.resources | length > 0 and
+    (_kcs.resources[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) > 0
+  retries: 60
+  delay: 10
+
+- name: Create the realm with the roles from policy/access.yml
+  ansible.builtin.include_tasks: realm.yml

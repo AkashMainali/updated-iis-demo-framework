@@ -1,0 +1,13 @@
+---
+# Evidence plane. Every request produces one record with at least these fields, so the audit,
+# reviewer and HR screens can answer who asked what, from a query.
+audit_required_fields:
+  - timestamp
+  - caller
+  - role
+  - data_class
+  - rails_fired
+  - decision
+  - destination
+  - tokens
+  - latency_ms

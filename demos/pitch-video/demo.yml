@@ -1,0 +1,37 @@
+---
+# Pitch video: a follow-on app that turns an approved pitch book into a 30 to 90 second video with captions,
+# narrated in the banker's own AI voice (with consent, disclosed) or a stock narrator. Uses only approved content.
+# Needs video and speech models running in the bank, so it stays off until a GPU build.
+app:
+  name: pitch-video
+  display_name: Pitch video (follow-on to the pitch book)
+  enabled: false
+  hostname_prefix: pitch-video
+  image: ""
+  port: 8080
+  roles: [banker]
+  data_classes: [tokenized, banker_private]
+  reads_from: approved_catalog
+  depends_on: [flagstar-pitchbook]
+  quotas:
+    requests_per_minute: 10
+    tokens_per_day: 100000
+  env: {}
+  private_store:
+    data_class: banker_private
+  features:
+    - name: script
+      enabled: true
+      model_calls:
+        - capability: chat
+          data_classes: [tokenized]
+    - name: narration
+      enabled: true
+      model_calls:
+        - capability: speech
+          data_classes: [tokenized, banker_private]
+    - name: scene_video
+      enabled: true
+      model_calls:
+        - capability: video
+          data_classes: [tokenized]

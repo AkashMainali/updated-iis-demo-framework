@@ -1,0 +1,3 @@
+---
+- name: Run the requested installer host action
+  ansible.builtin.include_tasks: "{{ bastion_action }}.yml"

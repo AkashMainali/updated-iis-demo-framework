@@ -1,0 +1,99 @@
+---
+- name: Validate role inputs
+  ansible.builtin.assert:
+    that:
+      - olm_namespace | length > 0
+      - olm_package | length > 0
+    quiet: true
+
+- name: "Create the namespace for {{ olm_package }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ olm_namespace }}"
+        labels: "{{ olm_namespace_labels }}"
+
+- name: "Create the OperatorGroup for {{ olm_package }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: operators.coreos.com/v1
+      kind: OperatorGroup
+      metadata:
+        name: "{{ olm_package }}"
+        namespace: "{{ olm_namespace }}"
+      spec: "{{ {'targetNamespaces': olm_target_namespaces} if (olm_target_namespaces | length > 0) else {} }}"
+
+- name: "Read the catalog entry for {{ olm_package }}"
+  kubernetes.core.k8s_info:
+    api_version: packages.operators.coreos.com/v1
+    kind: PackageManifest
+    name: "{{ olm_package }}"
+    namespace: "{{ olm_source_namespace }}"
+    label_selectors:
+      - "catalog={{ olm_source }}"
+  register: _olm_pm
+  until: _olm_pm.resources | length > 0
+  retries: 30
+  delay: 10
+
+- name: "Choose the channel for {{ olm_package }}"
+  ansible.builtin.set_fact:
+    _olm_channels: "{{ _olm_pm.resources[0].status.channels | map(attribute='name') | list }}"
+    _olm_channel: "{{ olm_channel if (olm_channel | length > 0) else _olm_pm.resources[0].status.defaultChannel }}"
+
+- name: "Check the channel exists for {{ olm_package }}"
+  ansible.builtin.assert:
+    that: _olm_channel in _olm_channels
+    fail_msg: >-
+      Channel '{{ _olm_channel }}' does not exist for {{ olm_package }} in {{ olm_source }}.
+      Available channels: {{ _olm_channels | join(', ') }}. Change the channel variable.
+    quiet: true
+
+- name: "Subscribe to {{ olm_package }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: "{{ olm_package }}"
+        namespace: "{{ olm_namespace }}"
+      spec:
+        name: "{{ olm_package }}"
+        channel: "{{ _olm_channel }}"
+        source: "{{ olm_source }}"
+        sourceNamespace: "{{ olm_source_namespace }}"
+        installPlanApproval: "{{ olm_install_plan_approval }}"
+
+- name: "Wait for a CSV to be chosen for {{ olm_package }}"
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: Subscription
+    name: "{{ olm_package }}"
+    namespace: "{{ olm_namespace }}"
+  register: _olm_sub
+  until: >-
+    (_olm_sub.resources | length > 0) and
+    ((_olm_sub.resources[0].status.installedCSV | default('')) | length > 0)
+  retries: "{{ olm_wait_retries }}"
+  delay: "{{ olm_wait_delay }}"
+
+- name: "Wait for the operator to be ready: {{ olm_package }}"
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: ClusterServiceVersion
+    name: "{{ _olm_sub.resources[0].status.installedCSV }}"
+    namespace: "{{ olm_namespace }}"
+  register: _olm_csv
+  until: >-
+    (_olm_csv.resources | length > 0) and
+    ((_olm_csv.resources[0].status.phase | default('')) == 'Succeeded')
+  retries: "{{ olm_wait_retries }}"
+  delay: "{{ olm_wait_delay }}"
+
+- name: "Create operands from the operator examples of {{ olm_package }}"
+  ansible.builtin.include_tasks: operand_example.yml
+  loop: "{{ olm_operand_examples }}"
+  loop_control:
+    loop_var: olm_example

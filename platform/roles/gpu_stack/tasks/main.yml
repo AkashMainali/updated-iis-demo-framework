@@ -1,0 +1,50 @@
+---
+- name: Install the Node Feature Discovery operator
+  ansible.builtin.include_role:
+    name: olm_operator
+  vars:
+    olm_namespace: openshift-nfd
+    olm_package: nfd
+    olm_target_namespaces: [openshift-nfd]
+    olm_namespace_labels:
+      openshift.io/cluster-monitoring: "true"
+    olm_operand_examples:
+      - kind: NodeFeatureDiscovery
+
+- name: Install the NVIDIA GPU operator
+  ansible.builtin.include_role:
+    name: olm_operator
+  vars:
+    olm_namespace: nvidia-gpu-operator
+    olm_package: gpu-operator-certified
+    olm_source: certified-operators
+    olm_target_namespaces: [nvidia-gpu-operator]
+    olm_operand_examples:
+      - kind: ClusterPolicy
+
+# The driver is built on the node the first time, so this takes 10 to 20 minutes.
+- name: Wait for the GPU ClusterPolicy to be ready
+  kubernetes.core.k8s_info:
+    api_version: nvidia.com/v1
+    kind: ClusterPolicy
+    name: gpu-cluster-policy
+  register: _gpu_policy
+  until: >-
+    (_gpu_policy.resources | length > 0) and
+    ((_gpu_policy.resources[0].status.state | default('')) == 'ready')
+  retries: 90
+  delay: 20
+
+- name: Read the node
+  kubernetes.core.k8s_info:
+    kind: Node
+  register: _gpu_nodes
+  until: >-
+    (_gpu_nodes.resources | length > 0) and
+    ((_gpu_nodes.resources[0].status.allocatable.get('nvidia.com/gpu', '0') | int) > 0)
+  retries: 30
+  delay: 20
+
+- name: GPU is available
+  ansible.builtin.debug:
+    msg: "Allocatable GPUs on the node: {{ _gpu_nodes.resources[0].status.allocatable['nvidia.com/gpu'] }}"

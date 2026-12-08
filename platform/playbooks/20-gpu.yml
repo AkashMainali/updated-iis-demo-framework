@@ -1,0 +1,9 @@
+---
+- name: Enable NVIDIA GPUs (Node Feature Discovery + NVIDIA GPU Operator)
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - role: gpu_stack
+      when: gpu_enabled | bool

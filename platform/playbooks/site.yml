@@ -1,0 +1,29 @@
+---
+# Full build: single-node OpenShift on AWS, GPU support (only if gpu_enabled), OpenShift AI,
+# the gateway policy from policy/, the platform (databases, sign-in), the shared services, and the apps.
+- name: Preflight
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Cluster
+  ansible.builtin.import_playbook: 10-cluster.yml
+
+- name: GPU
+  ansible.builtin.import_playbook: 20-gpu.yml
+
+- name: OpenShift AI
+  ansible.builtin.import_playbook: 30-openshift-ai.yml
+
+- name: Gateway policy
+  ansible.builtin.import_playbook: 40-policy.yml
+
+- name: Platform core and identity
+  ansible.builtin.import_playbook: 45-platform.yml
+
+- name: Shared gateway services
+  ansible.builtin.import_playbook: 50-services.yml
+
+- name: Apps
+  ansible.builtin.import_playbook: 60-apps.yml
+
+- name: Check every app follows the platform contract
+  ansible.builtin.import_playbook: 70-conformance.yml

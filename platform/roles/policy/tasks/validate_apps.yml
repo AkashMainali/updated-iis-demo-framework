@@ -1,0 +1,151 @@
+---
+# Checks every app manifest in demos/ against the policy, so a new app cannot be added in a way that
+# breaks a rule. An enabled feature must be servable: some enabled destination that may see the data class
+# must offer the capability the feature needs. A disabled feature is reported with what it needs.
+- name: Work out the names used by the app checks
+  ansible.builtin.set_fact:
+    _app_names: "{{ _apps | map(attribute='name') | list }}"
+    _enabled_app_names: "{{ _apps | selectattr('enabled') | map(attribute='name') | list }}"
+    _app_calls: "{{ lookup('ansible.builtin.template', 'app_calls.j2') | from_json }}"
+
+- name: App names and hostnames are unique and well formed
+  ansible.builtin.assert:
+    that:
+      - (_app_names | unique | length) == (_app_names | length)
+      - (_apps | map(attribute='hostname_prefix') | list | unique | length) == (_app_names | length)
+      - item.name is match('^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$')
+      - item.quotas.requests_per_minute | int > 0
+      - item.quotas.tokens_per_day | int > 0
+    fail_msg: "App {{ item.name }}: names and hostname prefixes must be unique, lowercase, and quotas must be set."
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Every app declares what the white paper contract requires
+  ansible.builtin.assert:
+    that:
+      - app_contract.required_fields | difference(item.keys() | list) | length == 0
+      - item.roles | length >= app_contract.min_roles
+      - item.data_classes | length >= app_contract.min_data_classes
+      - item.reads_from == app_contract.reads_from
+      - item.features | length > 0
+      - (item.features | map(attribute='name') | list | unique | length) == (item.features | length)
+      - item.features | rejectattr('model_calls', 'defined') | list | length == 0
+    fail_msg: >-
+      App {{ item.name }} is missing a field the contract requires ({{ app_contract.required_fields | join(', ') }}),
+      has no roles or data classes, reads from somewhere other than the approved catalog, or has a feature
+      without a model_calls list (use an empty list if it calls no model).
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Apps use roles and data classes that exist
+  ansible.builtin.assert:
+    that:
+      - item.roles | difference(_role_names) | length == 0
+      - item.data_classes | difference(_class_names) | length == 0
+      - item.reads_from == 'approved_catalog'
+    fail_msg: "App {{ item.name }} names a role or data class that is not defined, or does not read from the approved catalog."
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Every model call uses only data classes the app is allowed to handle
+  ansible.builtin.assert:
+    that: >-
+      (item.features | map(attribute='model_calls') | flatten | map(attribute='data_classes') | flatten | unique | list)
+      | difference(item.data_classes) | length == 0
+    fail_msg: "App {{ item.name }} sends a data class to a model that is not in its data_classes."
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: An enabled app needs the apps it depends on
+  ansible.builtin.assert:
+    that:
+      - item.depends_on | difference(_app_names) | length == 0
+      - not (item.enabled | bool) or (item.depends_on | difference(_enabled_app_names) | length == 0)
+    fail_msg: "App {{ item.name }} depends on an app that does not exist or is not enabled."
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Look for the source of apps that are built on the cluster
+  ansible.builtin.stat:
+    path: "{{ demos_dir }}/{{ item.name }}/app/Dockerfile"
+  register: _src_stat
+  loop: "{{ _apps | selectattr('image', 'equalto', 'internal') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: An app with image internal has a Dockerfile to build
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "App {{ item.item.name }} has image: internal but demos/{{ item.item.name }}/app/Dockerfile is missing. Set image to an image address, or to an empty value to register only."
+    quiet: true
+  loop: "{{ _src_stat.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Apps hold no provider keys
+  ansible.builtin.assert:
+    that: (item.env | default({}) | list | select('search', app_contract.forbidden_env_patterns | first) | list | length) == 0
+    fail_msg: "App {{ item.name }} sets an environment variable that looks like a key or secret. Apps call models only through the gateway."
+    quiet: true
+  loop: "{{ _apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: A private store uses a class that may not leave the bank
+  ansible.builtin.assert:
+    that:
+      - item.private_store.data_class in _class_names
+      - item.private_store.data_class in _blocked_classes
+      - item.private_store.data_class == access_private_space.data_class
+      - item.roles | intersect(access_roles | selectattr('has_private_space') | map(attribute='name') | list) | length > 0
+    fail_msg: "App {{ item.name }} has a private store that is not the private-space class, can leave the bank, or has no role with a private space."
+    quiet: true
+  loop: "{{ _apps | selectattr('private_store', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Every model call names a capability that some destination offers
+  ansible.builtin.assert:
+    that: item.capability in (routing_destinations | map(attribute='capabilities') | flatten | unique | list)
+    fail_msg: "App {{ item.app }} asks for capability {{ item.capability }}, which no destination in routing.yml offers (typo?)."
+    quiet: true
+  loop: "{{ _app_calls }}"
+  loop_control:
+    label: "{{ item.app }}/{{ item.feature }}/{{ item.capability }}"
+
+- name: Find enabled features that nothing can serve
+  ansible.builtin.set_fact:
+    _unserved: "{{ _app_calls | selectattr('enabled') | rejectattr('ok') | list }}"
+
+- name: Every enabled feature can be served by an enabled destination
+  ansible.builtin.assert:
+    that: _unserved | length == 0
+    fail_msg: >-
+      These features are enabled but cannot be served. Enable a destination that offers the capability for that
+      class (policy/routing.yml, and gpu_enabled for GPU destinations), or disable the feature:
+      {{ _unserved | map(attribute='app') | zip(_unserved | map(attribute='feature')) | map('join', '/') | unique | list }}
+    quiet: true
+
+- name: Report what each switched-off app or feature would need
+  ansible.builtin.debug:
+    msg: "{{ item.app }} / {{ item.feature }}: needs {{ item.capability }} for {{ item.class }} data: {{ 'available' if item.ok else 'no enabled destination offers it yet' }}"
+  loop: "{{ _app_calls | rejectattr('enabled') | list }}"
+  loop_control:
+    label: "{{ item.app }}/{{ item.feature }}"
+
+- name: Policy and app manifests are valid
+  ansible.builtin.debug:
+    msg: >-
+      {{ _class_names | length }} data classes ({{ _blocked_classes | length }} kept off external destinations),
+      {{ _enabled_dests | length }} enabled destinations, {{ _enabled_app_names | length }} of {{ _app_names | length }} apps enabled
+      ({{ _enabled_app_names | join(', ') }}). All checks passed.

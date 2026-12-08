@@ -1,0 +1,36 @@
+---
+# What is happening with one app: pods, URL and the last log lines.   ./iis status <name>
+- name: Show the state of one app
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Read the pods
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "iis-app-{{ app }}"
+      register: _pods
+
+    - name: Read the route
+      kubernetes.core.k8s_info:
+        api_version: route.openshift.io/v1
+        kind: Route
+        namespace: "iis-app-{{ app }}"
+      register: _routes
+
+    - name: Read the last log lines
+      kubernetes.core.k8s_log:
+        namespace: "iis-app-{{ app }}"
+        name: "{{ _pods.resources[0].metadata.name }}"
+        tail_lines: 15
+      register: _log
+      when: _pods.resources | length > 0
+      failed_when: false
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "Pods: {{ _pods.resources | map(attribute='metadata.name') | zip(_pods.resources | map(attribute='status.phase')) | map('join', ' ') | list }}"
+          - "URL: {{ _routes.resources | map(attribute='spec.host') | map('regex_replace', '^', 'https://') | list }}"
+          - "Last log lines: {{ _log.log_lines | default(['no pod yet']) }}"

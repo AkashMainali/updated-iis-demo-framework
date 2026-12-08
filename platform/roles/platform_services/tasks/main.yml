@@ -1,0 +1,47 @@
+---
+# Deploys the shared services from the registry in inventory/group_vars/all/platform.yml.
+# A service whose image is empty is skipped and listed, so the platform builds before every service is chosen.
+- name: Load the policy
+  ansible.builtin.include_role:
+    name: policy
+    tasks_from: load.yml
+
+- name: Work out which services have an image
+  ansible.builtin.set_fact:
+    _imaged: "{{ service_images | dict2items | rejectattr('value', 'equalto', '') | map(attribute='key') | list }}"
+
+- name: Build the list of policy ConfigMaps every service mounts
+  ansible.builtin.set_fact:
+    _policy_sources: "{{ _policy_sources | default([]) + [{'configMap': {'name': 'iis-policy-' ~ (item | regex_replace('[.]yml$', ''))}}] }}"
+  loop: "{{ policy_files }}"
+
+- name: Split the services into deployed and skipped
+  ansible.builtin.set_fact:
+    _svc_deploy: "{{ platform_services | selectattr('name', 'in', _imaged) | list }}"
+    _svc_skip: "{{ platform_services | rejectattr('name', 'in', _imaged) | list }}"
+
+- name: Say which services are not deployed yet
+  ansible.builtin.debug:
+    msg: "Not deployed (no image set in service_images): {{ item.name }}: {{ item.capability }}"
+  loop: "{{ _svc_skip }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Deploy each service that has an image
+  ansible.builtin.include_tasks: service.yml
+  loop: "{{ _svc_deploy }}"
+  loop_control:
+    loop_var: svc
+    label: "{{ svc.name }}"
+
+- name: Record the services in a registry ConfigMap
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: iis-services
+        namespace: iis-gateway
+      data:
+        services.yml: "{{ platform_services | to_nice_yaml }}"
+        deployed: "{{ _svc_deploy | map(attribute='name') | list | join(',') }}"

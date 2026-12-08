@@ -1,0 +1,59 @@
+---
+- name: "Deploy {{ svc.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: "{{ svc.name }}"
+        namespace: "{{ svc.namespace }}"
+        labels: {app: "{{ svc.name }}", app.kubernetes.io/part-of: iis-ai-demo-framework}
+      spec:
+        replicas: 1
+        selector: {matchLabels: {app: "{{ svc.name }}"}}
+        template:
+          metadata: {labels: {app: "{{ svc.name }}"}}
+          spec:
+            containers:
+              - name: "{{ svc.name }}"
+                image: "{{ service_images[svc.name] }}"
+                ports: [{containerPort: "{{ svc.port }}"}]
+                env:
+                  - {name: IIS_POLICY_PATH, value: /etc/iis-policy}
+                  - {name: IIS_APPS_PATH, value: /etc/iis-apps}
+                  - {name: IIS_OIDC_ISSUER, value: "https://{{ identity_hostname }}/realms/{{ identity_realm }}"}
+                  - name: IIS_EVIDENCE_DB_HOST
+                    valueFrom: {secretKeyRef: {name: iis-evidence-db, key: host, optional: true}}
+                  - name: IIS_EVIDENCE_DB_PASSWORD
+                    valueFrom: {secretKeyRef: {name: iis-evidence-db, key: password, optional: true}}
+                volumeMounts:
+                  - {name: policy, mountPath: /etc/iis-policy, readOnly: true}
+                  - {name: apps, mountPath: /etc/iis-apps, readOnly: true}
+            volumes:
+              - name: policy
+                projected:
+                  sources: "{{ _policy_sources }}"
+              - name: apps
+                configMap: {name: iis-apps, optional: true}
+
+- name: "Create the cluster service for {{ svc.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata: {name: "{{ svc.name }}", namespace: "{{ svc.namespace }}"}
+      spec:
+        selector: {app: "{{ svc.name }}"}
+        ports: [{port: "{{ svc.port }}", targetPort: "{{ svc.port }}"}]
+
+- name: "Create the route for {{ svc.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: route.openshift.io/v1
+      kind: Route
+      metadata: {name: "{{ svc.name }}", namespace: "{{ svc.namespace }}"}
+      spec:
+        host: "{{ svc.host_prefix }}.{{ apps_domain }}"
+        to: {kind: Service, name: "{{ svc.name }}"}
+        tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+  when: svc.host_prefix | length > 0

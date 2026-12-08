@@ -1,0 +1,32 @@
+---
+- name: Require confirmation
+  ansible.builtin.assert:
+    that: (confirm_destroy | default('')) == cluster_name
+    fail_msg: "Run again with -e confirm_destroy={{ cluster_name }}."
+    quiet: true
+
+- name: Terminate the installer host
+  amazon.aws.ec2_instance:
+    name: "{{ bastion_name }}"
+    state: absent
+    wait: true
+
+- name: Remove the security group
+  amazon.aws.ec2_security_group:
+    name: "{{ bastion_name }}"
+    state: absent
+
+- name: Remove the instance profile
+  amazon.aws.iam_instance_profile:
+    name: "{{ bastion_name }}"
+    state: absent
+
+- name: Remove the role
+  amazon.aws.iam_role:
+    name: "{{ bastion_name }}"
+    state: absent
+
+- name: Remove the key pair
+  amazon.aws.ec2_key:
+    name: "{{ bastion_name }}"
+    state: absent

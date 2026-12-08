@@ -1,0 +1,21 @@
+---
+# Data gateway: what is allowed to enter, and who decides. Data is checked, cleaned and approved
+# before any app or model can use it. Stage order is fixed; the checks come from the white paper's
+# data pipeline (sources, screening, review, verified catalog).
+data_gateway_stages:
+  - name: sources
+    accepts: [pdf, xlsx, csv, crm, filings]
+  - name: screening
+    capability: pii_detection  # must run on an enabled destination that may see restricted data
+    action: tokenize
+    flag_to_review: true
+  - name: review
+    required_role_capability: can_review_data
+    decisions: [approve_tokenized, reject, add_rule]
+    scopes: [uploads, flagged_requests]  # the same reviewer also sees user requests that break policy or ask for PII
+  - name: catalog
+    kind: verified
+    keeps: [provenance, permissions]
+
+# Who can reveal a masked value, for example a client name.
+data_gateway_reveal_roles: [reviewer]

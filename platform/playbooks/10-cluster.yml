@@ -1,0 +1,15 @@
+---
+- name: Deploy single-node OpenShift on AWS
+  hosts: localhost
+  gather_facts: true
+  roles:
+    - ocp_tools
+    - sno_cluster
+
+- name: Create the cluster admin user
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - ocp_admin

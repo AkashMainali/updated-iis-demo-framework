@@ -1,0 +1,73 @@
+---
+# Live check that an app on the cluster still follows the contract in policy/app-contract.yml.
+# Needs: a, _kctoken. Fails with a plain message naming the app and the rule.
+- name: "Read the namespace for {{ a.name }}"
+  kubernetes.core.k8s_info:
+    kind: Namespace
+    name: "iis-app-{{ a.name }}"
+  register: _c_ns
+
+- name: "Read the network rules for {{ a.name }}"
+  kubernetes.core.k8s_info:
+    kind: NetworkPolicy
+    namespace: "iis-app-{{ a.name }}"
+  register: _c_np
+
+- name: "Read the gateway registration for {{ a.name }}"
+  kubernetes.core.k8s_info:
+    kind: ConfigMap
+    name: "iis-app-{{ a.name }}"
+    namespace: iis-gateway
+  register: _c_reg
+
+- name: "Read the secrets in the namespace of {{ a.name }}"
+  kubernetes.core.k8s_info:
+    kind: Secret
+    namespace: "iis-app-{{ a.name }}"
+  register: _c_sec
+  no_log: true
+
+- name: "Read the pods of {{ a.name }}"
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "iis-app-{{ a.name }}"
+  register: _c_pods
+
+- name: "Look for the sign-in client of {{ a.name }}"
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients?clientId={{ a.name }}"
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _c_client
+
+- name: "Check the platform contract for {{ a.name }}"
+  vars:
+    _egress_ns: >-
+      {{ _c_np.resources | map(attribute='spec.egress', default=[]) | flatten
+         | map(attribute='to', default=[]) | flatten
+         | map(attribute='namespaceSelector.matchLabels', default={}) | map('dict2items') | flatten
+         | map(attribute='value') | list }}
+    _bad_secret_keys: >-
+      {{ _c_sec.resources | selectattr('type', 'equalto', 'Opaque')
+         | map(attribute='data', default={}) | map('list') | flatten
+         | select('search', app_contract.forbidden_env_patterns | first) | list }}
+    _bad_pods: >-
+      {{ _c_pods.resources | selectattr('spec.hostNetwork', 'defined') | selectattr('spec.hostNetwork') | list }}
+  ansible.builtin.assert:
+    that:
+      - _c_ns.resources | length == 1
+      - _c_np.resources | length > 0
+      - (_egress_ns | difference(['openshift-dns'] + app_contract.egress_allowed_namespaces) | length) == 0
+      - _c_reg.resources | length == 1
+      - _c_client.json | length == 1
+      - _bad_secret_keys | length == 0
+      - _bad_pods | length == 0
+    fail_msg: >-
+      App {{ a.name }} no longer follows the platform contract. Checked: namespace exists, network rules allow only
+      {{ app_contract.egress_allowed_namespaces | join(', ') }}, registered with the gateways, sign-in client exists,
+      no secret holds a provider key, no pod bypasses the network rules. Re-run: ansible-playbook playbooks/app-add.yml -e app={{ a.name }}
+    quiet: true
+
+- name: "Report the contract result for {{ a.name }}"
+  ansible.builtin.debug:
+    msg: "{{ a.display_name }}: conformance checks passed (contract v{{ app_contract.version }})."
