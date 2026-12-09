@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1231" width="1240" height="1231" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<rect width="1240" height="1231" fill="#ffffff"/>
+<text x="30" y="36" font-size="20" font-weight="700" text-anchor="start" fill="#222">IIS demo platform: what the Ansible project builds, and how</text>
+<text x="30" y="56" font-size="12" font-weight="400" text-anchor="start" fill="#666">One command from your machine. Everything else runs on a RHEL installer host in AWS.</text>
+<rect x="30" y="80" width="340" height="150" rx="8" fill="#eef3fb" stroke="#5b86c5" stroke-width="1.2"/>
+<text x="44" y="102" font-size="11" font-weight="700" text-anchor="start" fill="#3b5f99">YOUR MACHINE</text>
+<text x="44" y="122" font-size="12" font-weight="700" text-anchor="start" fill="#222">ansible-playbook playbooks/bastion-install.yml</text>
+<text x="44" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#444">Prompts: Red Hat user + password, AWS region +</text>
+<text x="44" y="158" font-size="11" font-weight="400" text-anchor="start" fill="#444">profile, base domain, offline token (optional)</text>
+<text x="44" y="174" font-size="11" font-weight="400" text-anchor="start" fill="#444">Local files: secrets/pull-secret.json (optional)</text>
+<text x="44" y="190" font-size="11" font-weight="400" text-anchor="start" fill="#444">Gets back: kubeconfig + admin password</text>
+<rect x="420" y="80" width="790" height="1111" rx="12" fill="#fafaf7" stroke="#b0b0a0" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="436" y="102" font-size="11" font-weight="700" text-anchor="start" fill="#777">YOUR AWS ACCOUNT (one region)</text>
+<rect x="440" y="116" width="750" height="150" rx="8" fill="#eef7ee" stroke="#5aa05a" stroke-width="1.2"/>
+<text x="454" y="136" font-size="12" font-weight="700" text-anchor="start" fill="#2d6a2d">STAGE A   play 1 on localhost   role: bastion / create.yml</text>
+<rect x="454" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="464" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Check inputs</text>
+<text x="464" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">AWS caller, your</text>
+<text x="464" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">public IP</text>
+<rect x="576" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="586" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Network</text>
+<text x="586" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">default VPC +</text>
+<text x="586" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">subnet, SSH rule</text>
+<rect x="698" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="708" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Keys</text>
+<text x="708" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">ed25519 pair in</text>
+<text x="708" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">secrets/, EC2 key</text>
+<rect x="820" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="830" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Identity</text>
+<text x="830" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">IAM role +</text>
+<text x="830" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">instance profile</text>
+<rect x="942" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="952" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Image</text>
+<text x="952" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">newest RHEL 9</text>
+<text x="952" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">image, auto-picked</text>
+<rect x="1064" y="150" width="114" height="76" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="1074" y="169" font-size="12" font-weight="700" text-anchor="start" fill="#222">Launch</text>
+<text x="1074" y="186" font-size="11" font-weight="400" text-anchor="start" fill="#555">t3.large, 100 GB,</text>
+<text x="1074" y="201" font-size="11" font-weight="400" text-anchor="start" fill="#555">wait for SSH</text>
+<text x="454" y="250" font-size="11" font-weight="400" text-anchor="start" fill="#2d6a2d">Result: a running RHEL 9 installer host, added to the inventory as iis_bastion</text>
+<line x1="370" y1="150" x2="438" y2="150" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="440" y="290" width="750" height="130" rx="8" fill="#fff6e8" stroke="#d09a40" stroke-width="1.2"/>
+<text x="454" y="310" font-size="12" font-weight="700" text-anchor="start" fill="#8a5a10">STAGE B   play 2 on the installer host   role: bastion / install.yml</text>
+<rect x="454" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="464" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Register</text>
+<text x="464" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">RHEL with your</text>
+<text x="464" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">Red Hat account</text>
+<rect x="576" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="586" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Packages</text>
+<text x="586" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">dnf: tools,</text>
+<text x="586" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">python 3.11</text>
+<rect x="698" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="708" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Project</text>
+<text x="708" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">copy this repo</text>
+<text x="708" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">to the host</text>
+<rect x="820" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="830" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Pull secret</text>
+<text x="830" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">local file or</text>
+<text x="830" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">offline token</text>
+<rect x="942" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="952" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Python env</text>
+<text x="952" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">venv + Ansible</text>
+<text x="952" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">collections</text>
+<rect x="1064" y="324" width="114" height="76" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="1074" y="343" font-size="12" font-weight="700" text-anchor="start" fill="#222">Start build</text>
+<text x="1074" y="360" font-size="11" font-weight="400" text-anchor="start" fill="#555">site.yml in the</text>
+<text x="1074" y="375" font-size="11" font-weight="400" text-anchor="start" fill="#555">background</text>
+<line x1="815" y1="266" x2="815" y2="288" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="440" y="444" width="750" height="585" rx="8" fill="#f3effa" stroke="#8a6bc0" stroke-width="1.2"/>
+<text x="454" y="464" font-size="12" font-weight="700" text-anchor="start" fill="#4b3585">STAGE C   site.yml runs on the installer host, targeting AWS and the new cluster</text>
+<line x1="815" y1="420" x2="815" y2="442" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="480" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="501" font-size="13" font-weight="700" text-anchor="start" fill="#222">00 Preflight</text>
+<text x="466" y="519" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role aws_preflight</text>
+<text x="660" y="501" font-size="11" font-weight="400" text-anchor="start" fill="#444">Settings, pull secret, Route 53 zone,</text>
+<text x="660" y="519" font-size="11" font-weight="400" text-anchor="start" fill="#444">instance type offered, GPU quota</text>
+<text x="1166" y="501" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<line x1="815" y1="532" x2="815" y2="541" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="541" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="562" font-size="13" font-weight="700" text-anchor="start" fill="#222">10 Cluster</text>
+<text x="466" y="580" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">ocp_tools, sno_cluster...</text>
+<text x="660" y="562" font-size="11" font-weight="400" text-anchor="start" fill="#444">Download installer + oc, render install-config,</text>
+<text x="660" y="580" font-size="11" font-weight="400" text-anchor="start" fill="#444">run installer, create cluster-admin user</text>
+<text x="1166" y="562" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<line x1="815" y1="593" x2="815" y2="602" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="602" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="466" y="623" font-size="13" font-weight="700" text-anchor="start" fill="#222">20 GPU</text>
+<text x="466" y="641" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role gpu_stack</text>
+<text x="660" y="623" font-size="11" font-weight="400" text-anchor="start" fill="#444">Node Feature Discovery +</text>
+<text x="660" y="641" font-size="11" font-weight="400" text-anchor="start" fill="#444">NVIDIA GPU Operator</text>
+<text x="1166" y="623" font-size="10" font-weight="700" text-anchor="end" fill="#a05a00">only if gpu_enabled</text>
+<line x1="815" y1="654" x2="815" y2="663" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="663" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="684" font-size="13" font-weight="700" text-anchor="start" fill="#222">30 OpenShift AI</text>
+<text x="466" y="702" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role openshift_ai</text>
+<text x="660" y="684" font-size="11" font-weight="400" text-anchor="start" fill="#444">Storage check, operator, DataScienceCluster</text>
+<text x="660" y="702" font-size="11" font-weight="400" text-anchor="start" fill="#444">(rhods-operator, channel fast-3.x)</text>
+<text x="1166" y="684" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<line x1="815" y1="715" x2="815" y2="724" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="724" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="745" font-size="13" font-weight="700" text-anchor="start" fill="#222">40 Policy</text>
+<text x="466" y="763" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role policy</text>
+<text x="660" y="745" font-size="11" font-weight="400" text-anchor="start" fill="#444">Validate policy/*.yml and apps/*.yml, then apply</text>
+<text x="660" y="763" font-size="11" font-weight="400" text-anchor="start" fill="#444">policy as ConfigMaps (gateway, data, evidence)</text>
+<text x="1166" y="745" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<line x1="815" y1="776" x2="815" y2="785" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="785" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="806" font-size="13" font-weight="700" text-anchor="start" fill="#222">45 Platform</text>
+<text x="466" y="824" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">platform_core, identity</text>
+<text x="660" y="806" font-size="11" font-weight="400" text-anchor="start" fill="#444">Namespaces, 2 Postgres DBs, evidence table,</text>
+<text x="660" y="824" font-size="11" font-weight="400" text-anchor="start" fill="#444">Keycloak with roles from access.yml</text>
+<text x="1166" y="806" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<line x1="815" y1="837" x2="815" y2="846" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="846" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="466" y="867" font-size="13" font-weight="700" text-anchor="start" fill="#222">50 Services</text>
+<text x="466" y="885" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role platform_services</text>
+<text x="660" y="867" font-size="11" font-weight="400" text-anchor="start" fill="#444">User gateway, guardrails, router, data gateway,</text>
+<text x="660" y="885" font-size="11" font-weight="400" text-anchor="start" fill="#444">evidence API (skipped until an image is set)</text>
+<text x="1166" y="867" font-size="10" font-weight="700" text-anchor="end" fill="#a05a00">per image</text>
+<line x1="815" y1="898" x2="815" y2="907" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="907" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="466" y="928" font-size="13" font-weight="700" text-anchor="start" fill="#222">60 Apps</text>
+<text x="466" y="946" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">role app_onboard</text>
+<text x="660" y="928" font-size="11" font-weight="400" text-anchor="start" fill="#444">Per apps/*.yml: namespace, network rules,</text>
+<text x="660" y="946" font-size="11" font-weight="400" text-anchor="start" fill="#444">sign-in client, gateway registration, URL</text>
+<text x="1166" y="928" font-size="10" font-weight="700" text-anchor="end" fill="#a05a00">per enabled app</text>
+<line x1="815" y1="959" x2="815" y2="968" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="454" y="968" width="722" height="52" rx="6" fill="#ffffff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="466" y="989" font-size="13" font-weight="700" text-anchor="start" fill="#222">70 Conformance</text>
+<text x="466" y="1007" font-size="11" font-weight="400" text-anchor="start" fill="#6a5a99">app-contract.yml</text>
+<text x="660" y="989" font-size="11" font-weight="400" text-anchor="start" fill="#444">Live check: every app follows the contract</text>
+<text x="660" y="1007" font-size="11" font-weight="400" text-anchor="start" fill="#444">(also runs after each app-add)</text>
+<text x="1166" y="989" font-size="10" font-weight="700" text-anchor="end" fill="#2d6a2d">always</text>
+<rect x="440" y="1057" width="750" height="108" rx="8" fill="#fdeeee" stroke="#c06060" stroke-width="1.2"/>
+<text x="454" y="1077" font-size="11" font-weight="700" text-anchor="start" fill="#a03030">WHAT YOU END UP WITH IN AWS</text>
+<rect x="454" y="1087" width="176" height="68" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="464" y="1106" font-size="12" font-weight="700" text-anchor="start" fill="#222">Installer host</text>
+<text x="464" y="1123" font-size="11" font-weight="400" text-anchor="start" fill="#555">EC2 t3.large (RHEL 9)</text>
+<text x="464" y="1138" font-size="11" font-weight="400" text-anchor="start" fill="#555">IAM role, SG, key pair</text>
+<rect x="644" y="1087" width="250" height="68" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="654" y="1106" font-size="12" font-weight="700" text-anchor="start" fill="#222">Single-node OpenShift 4.22</text>
+<text x="654" y="1123" font-size="11" font-weight="400" text-anchor="start" fill="#555">m6i.8xlarge, 32 vCPU / 128 GiB</text>
+<text x="654" y="1138" font-size="11" font-weight="400" text-anchor="start" fill="#555">Route 53 records, gp3 volume</text>
+<rect x="908" y="1087" width="268" height="68" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="918" y="1106" font-size="12" font-weight="700" text-anchor="start" fill="#222">On the cluster</text>
+<text x="918" y="1123" font-size="11" font-weight="400" text-anchor="start" fill="#555">OpenShift AI, gateways, sign-in,</text>
+<text x="918" y="1138" font-size="11" font-weight="400" text-anchor="start" fill="#555">evidence DB, apps (Amboy, Workbench)</text>
+<line x1="815" y1="1029" x2="815" y2="1055" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="260" width="340" height="360" rx="8" fill="#f6f6f6" stroke="#aaa" stroke-width="1.2"/>
+<text x="44" y="282" font-size="11" font-weight="700" text-anchor="start" fill="#555">OTHER PLAYBOOKS (run from your machine)</text>
+<rect x="44" y="296" width="312" height="54" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="54" y="315" font-size="12" font-weight="700" text-anchor="start" fill="#222">status.yml</text>
+<text x="54" y="332" font-size="11" font-weight="400" text-anchor="start" fill="#555">Version, nodes, GPU, OpenShift AI, URL</text>
+<rect x="44" y="360" width="312" height="54" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="54" y="379" font-size="12" font-weight="700" text-anchor="start" fill="#222">power.yml</text>
+<text x="54" y="396" font-size="11" font-weight="400" text-anchor="start" fill="#555">Stop or start the instance (save money)</text>
+<rect x="44" y="424" width="312" height="54" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="54" y="443" font-size="12" font-weight="700" text-anchor="start" fill="#222">41-policy-check.yml</text>
+<text x="54" y="460" font-size="11" font-weight="400" text-anchor="start" fill="#555">Check policy + app manifests offline</text>
+<rect x="44" y="488" width="312" height="54" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="54" y="507" font-size="12" font-weight="700" text-anchor="start" fill="#222">app-add.yml / app-remove.yml</text>
+<text x="54" y="524" font-size="11" font-weight="400" text-anchor="start" fill="#555">One app: -e app=&lt;name&gt;</text>
+<rect x="44" y="552" width="312" height="54" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="54" y="571" font-size="12" font-weight="700" text-anchor="start" fill="#222">destroy.yml, bastion-teardown.yml</text>
+<text x="54" y="588" font-size="11" font-weight="400" text-anchor="start" fill="#555">Delete cluster; then host + IAM</text>
+<rect x="30" y="640" width="340" height="450" rx="8" fill="#fff" stroke="#aaa" stroke-width="1.2"/>
+<text x="44" y="662" font-size="11" font-weight="700" text-anchor="start" fill="#555">POLICY AND APPS AS FILES (git)</text>
+<text x="44" y="690" font-size="12" font-weight="700" text-anchor="start" fill="#222">data-classes.yml</text>
+<text x="44" y="706" font-size="11" font-weight="400" text-anchor="start" fill="#555">classes, external_allowed</text>
+<text x="44" y="734" font-size="12" font-weight="700" text-anchor="start" fill="#222">routing.yml</text>
+<text x="44" y="750" font-size="11" font-weight="400" text-anchor="start" fill="#555">destinations, capabilities, rules</text>
+<text x="44" y="778" font-size="12" font-weight="700" text-anchor="start" fill="#222">guardrails.yml</text>
+<text x="44" y="794" font-size="11" font-weight="400" text-anchor="start" fill="#555">PII in and out, model-independent</text>
+<text x="44" y="822" font-size="12" font-weight="700" text-anchor="start" fill="#222">access.yml</text>
+<text x="44" y="838" font-size="11" font-weight="400" text-anchor="start" fill="#555">roles, reviewer, private space</text>
+<text x="44" y="866" font-size="12" font-weight="700" text-anchor="start" fill="#222">data-gateway.yml</text>
+<text x="44" y="882" font-size="11" font-weight="400" text-anchor="start" fill="#555">sources, screening, review, catalog</text>
+<text x="44" y="910" font-size="12" font-weight="700" text-anchor="start" fill="#222">audit.yml + app-contract.yml</text>
+<text x="44" y="926" font-size="11" font-weight="400" text-anchor="start" fill="#555">audit fields; rules every app follows</text>
+<text x="44" y="962" font-size="12" font-weight="700" text-anchor="start" fill="#222">apps/*.yml  one manifest per app</text>
+<text x="44" y="978" font-size="11" font-weight="400" text-anchor="start" fill="#555">roles, data classes, features, model calls,</text>
+<text x="44" y="993" font-size="11" font-weight="400" text-anchor="start" fill="#555">quotas. amboy, flagstar-pitchbook, pitch-video</text>
+<text x="44" y="1022" font-size="11" font-weight="400" text-anchor="start" fill="#555">Add an app: copy _template.yml, run</text>
+<text x="44" y="1037" font-size="11" font-weight="400" text-anchor="start" fill="#555">41-policy-check, then app-add.yml.</text>
+<text x="44" y="1060" font-size="11" font-weight="400" text-anchor="start" fill="#a03030">Checks block unsafe or unservable features.</text>
+<line x1="370" y1="790" x2="438" y2="790" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="30" y="1213" font-size="11" font-weight="400" text-anchor="start" fill="#888">Service images are chosen separately (open decision); until set, those services are listed as not deployed.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1NThmNzY0YS05OWM2LTQyZTctYjc5YS0xYjE2ODE0NTM1M2MAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaGOwBjpbkNK5IPFcfucJepsAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoyMTIwY2Y3MC0yMDU2LTRiNGMtYWNkZi1iMDZhNDI0OGJhZTdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNofI3RJHPZykHC+qdqc+YeUwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggfsd4fvfuareZzINFYxYh856M8UjWsgvYbHggS9Gz2JikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaEZfWIJeUPnmbg/hKej7RuYAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYINvBHWq/n4spPCPuA+MHTA54wFJc1ZNZV0YiOnZhPTsEZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GVVYZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjU1OGY3NjRhLTk5YzYtNDJlNy1iNzlhLTFiMTY4MTQ1MzUzYy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmMzYjdiN2JiLTIxNjQtNDYwYy1hNmRhLWNhYjFhOTM5YzkxMXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB+x3h+9+5qt5nMg0VjFiHznozxSNayC9hseCBL0bPYmKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggHgDDK3MTFzrUAEYsRg9Rmr4RfFPfiknS0Im2ykBt8AOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggWci8Sem4lOMkJo6WGaTi/bBfzo3uDmLoWCKCP3g/bqN0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQOYr2PxNjNsFHizW80lMBNUICO3yDXhVCTLbqaAl0qburSbxnDZQzORwKJwjIURe2kYSWd5Q1ZaAGK+uP1D1xzE=</c2pa:manifest></metadata></svg>

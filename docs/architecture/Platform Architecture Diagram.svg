@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1214" width="1320" height="1214" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<rect width="1320" height="1214" fill="#ffffff"/>
+<text x="30" y="36" font-size="20" font-weight="700" text-anchor="start" fill="#222">IIS demo platform: architecture (follows the Inference Control Plane white paper)</text>
+<text x="30" y="56" font-size="12" font-weight="400" text-anchor="start" fill="#666">Apps are thin. Two shared gateways protect users and data, every model call is governed, and every request leaves evidence.</text>
+<rect x="30" y="76" width="1260" height="92" rx="8" fill="#eef3fb" stroke="#5b86c5" stroke-width="1.2"/>
+<text x="44" y="96" font-size="11" font-weight="700" text-anchor="start" fill="#3b5f99">PEOPLE AND SIGN-IN   (Keycloak, roles come from policy/access.yml)</text>
+<rect x="44" y="106" width="236" height="52" rx="6" fill="#fff" stroke="#9bb5de" stroke-width="1.2"/>
+<text x="54" y="125" font-size="12" font-weight="700" text-anchor="start" fill="#222">User</text>
+<text x="54" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#555">uses an app</text>
+<rect x="292" y="106" width="236" height="52" rx="6" fill="#fff" stroke="#9bb5de" stroke-width="1.2"/>
+<text x="302" y="125" font-size="12" font-weight="700" text-anchor="start" fill="#222">Banker</text>
+<text x="302" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#555">Workbench + private playbook</text>
+<rect x="540" y="106" width="236" height="52" rx="6" fill="#fff" stroke="#9bb5de" stroke-width="1.2"/>
+<text x="550" y="125" font-size="12" font-weight="700" text-anchor="start" fill="#222">Reviewer</text>
+<text x="550" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#555">gateway role, not part of any app</text>
+<rect x="788" y="106" width="236" height="52" rx="6" fill="#fff" stroke="#9bb5de" stroke-width="1.2"/>
+<text x="798" y="125" font-size="12" font-weight="700" text-anchor="start" fill="#222">Auditor</text>
+<text x="798" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#555">reads evidence</text>
+<rect x="1036" y="106" width="236" height="52" rx="6" fill="#fff" stroke="#9bb5de" stroke-width="1.2"/>
+<text x="1046" y="125" font-size="12" font-weight="700" text-anchor="start" fill="#222">HR</text>
+<text x="1046" y="142" font-size="11" font-weight="400" text-anchor="start" fill="#555">reads usage</text>
+<rect x="30" y="196" width="1260" height="176" rx="8" fill="#f3effa" stroke="#8a6bc0" stroke-width="1.2"/>
+<text x="44" y="216" font-size="11" font-weight="700" text-anchor="start" fill="#4b3585">APPS   any number; one manifest each in apps/*.yml. No model keys, no internet: they talk only to the two gateways.</text>
+<rect x="44" y="228" width="300" height="132" rx="6" fill="#fff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="54" y="247" font-size="12" font-weight="700" text-anchor="start" fill="#222">Amboy</text>
+<text x="54" y="264" font-size="11" font-weight="400" text-anchor="start" fill="#555">Compare documents</text>
+<text x="54" y="279" font-size="11" font-weight="400" text-anchor="start" fill="#555">Roles: user, reviewer</text>
+<text x="54" y="294" font-size="11" font-weight="400" text-anchor="start" fill="#555">Data: public, tokenized</text>
+<text x="54" y="309" font-size="11" font-weight="400" text-anchor="start" fill="#555">Follows the app contract</text>
+<rect x="358" y="228" width="420" height="132" rx="6" fill="#fff" stroke="#a58ad6" stroke-width="1.2"/>
+<text x="368" y="247" font-size="12" font-weight="700" text-anchor="start" fill="#222">Flagstar Banker Workbench</text>
+<text x="368" y="264" font-size="11" font-weight="400" text-anchor="start" fill="#555">Home  |  Pitch books  |  My playbook  |  Team library</text>
+<text x="368" y="279" font-size="11" font-weight="400" text-anchor="start" fill="#555">Numbers by software, AI writes the words</text>
+<text x="368" y="294" font-size="11" font-weight="400" text-anchor="start" fill="#555">Names masked before any model</text>
+<text x="368" y="309" font-size="11" font-weight="400" text-anchor="start" fill="#555">My playbook: private to the banker (off until an in-bank model exists)</text>
+<rect x="792" y="228" width="236" height="132" rx="6" fill="#fff" stroke="#a58ad6" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="802" y="247" font-size="12" font-weight="700" text-anchor="start" fill="#222">Pitch video (follow-on)</text>
+<text x="802" y="264" font-size="11" font-weight="400" text-anchor="start" fill="#555">Script, narration, scenes</text>
+<text x="802" y="279" font-size="11" font-weight="400" text-anchor="start" fill="#555">Needs speech and video</text>
+<text x="802" y="294" font-size="11" font-weight="400" text-anchor="start" fill="#555">models in the bank</text>
+<text x="802" y="309" font-size="11" font-weight="400" text-anchor="start" fill="#555">Off in the first build</text>
+<rect x="1042" y="228" width="234" height="132" rx="6" fill="#fff" stroke="#a58ad6" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1052" y="247" font-size="12" font-weight="700" text-anchor="start" fill="#222">Next apps</text>
+<text x="1052" y="264" font-size="11" font-weight="400" text-anchor="start" fill="#555">Meeting prep, recap,</text>
+<text x="1052" y="279" font-size="11" font-weight="400" text-anchor="start" fill="#555">CRM update, hand-off pack,</text>
+<text x="1052" y="294" font-size="11" font-weight="400" text-anchor="start" fill="#555">training, insights,</text>
+<text x="1052" y="309" font-size="11" font-weight="400" text-anchor="start" fill="#555">translation: add a manifest</text>
+<line x1="300" y1="168" x2="300" y2="194" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="384" width="1260" height="60" rx="8" fill="#fdf9e3" stroke="#c9b23a" stroke-width="1.2"/>
+<text x="44" y="402" font-size="11" font-weight="700" text-anchor="start" fill="#7a6a10">APP CONTRACT   the same rules for every app, checked before an app is added and again on the cluster (policy/app-contract.yml)</text>
+<text x="44" y="424" font-size="10.5" font-weight="400" text-anchor="start" fill="#555">Signs in through Keycloak, named roles</text>
+<text x="294" y="424" font-size="10.5" font-weight="400" text-anchor="start" fill="#555">No keys; reaches only the two gateways</text>
+<text x="544" y="424" font-size="10.5" font-weight="400" text-anchor="start" fill="#555">Every model call declared (capability, data class)</text>
+<text x="794" y="424" font-size="10.5" font-weight="400" text-anchor="start" fill="#555">Reads only the approved catalog</text>
+<text x="1044" y="424" font-size="10.5" font-weight="400" text-anchor="start" fill="#555">Cannot opt out of evidence</text>
+<line x1="660" y1="372" x2="660" y2="382" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<g transform="translate(0,72)">
+<line x1="660" y1="368" x2="330" y2="408" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="660" y1="368" x2="990" y2="408" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="408" width="620" height="262" rx="8" fill="#eef7ee" stroke="#5aa05a" stroke-width="1.2"/>
+<text x="44" y="428" font-size="12" font-weight="700" text-anchor="start" fill="#2d6a2d">USER GATEWAY   protects users and the models   (iis-gateway)</text>
+<rect x="44" y="442" width="190" height="210" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="54" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Access boundary</text>
+<text x="54" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Checks sign-in and role</text>
+<text x="54" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">Per-app and per-user quotas</text>
+<text x="54" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">OpenAI-compatible API</text>
+<text x="54" y="523" font-size="11" font-weight="400" text-anchor="start" fill="#555">Apps never hold keys</text>
+<rect x="244" y="442" width="190" height="210" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="254" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Guardrails</text>
+<text x="254" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Prompt injection: block</text>
+<text x="254" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">Personal data in and out</text>
+<text x="254" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">Harmful content: block</text>
+<text x="254" y="523" font-size="11" font-weight="400" text-anchor="start" fill="#555">Independent of the model</text>
+<text x="254" y="538" font-size="11" font-weight="400" text-anchor="start" fill="#555">Flagged requests go to</text>
+<text x="254" y="553" font-size="11" font-weight="400" text-anchor="start" fill="#555">the reviewer</text>
+<rect x="444" y="442" width="196" height="210" rx="6" fill="#fff" stroke="#7fbf7f" stroke-width="1.2"/>
+<text x="454" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Router</text>
+<text x="454" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Data class decides the</text>
+<text x="454" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">destination, by rule</text>
+<text x="454" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">Restricted data never</text>
+<text x="454" y="523" font-size="11" font-weight="400" text-anchor="start" fill="#555">goes external</text>
+<text x="454" y="538" font-size="11" font-weight="400" text-anchor="start" fill="#555">Works without semantic</text>
+<text x="454" y="553" font-size="11" font-weight="400" text-anchor="start" fill="#555">routing</text>
+<line x1="234" y1="540" x2="242" y2="540" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="434" y1="540" x2="442" y2="540" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="670" y="408" width="620" height="262" rx="8" fill="#fff6e8" stroke="#d09a40" stroke-width="1.2"/>
+<text x="684" y="428" font-size="12" font-weight="700" text-anchor="start" fill="#8a5a10">DATA GATEWAY   protects data   (iis-data)</text>
+<rect x="684" y="442" width="140" height="128" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="694" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Sources</text>
+<text x="694" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Uploads, files,</text>
+<text x="694" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">approved feeds</text>
+<rect x="834" y="442" width="140" height="128" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="844" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Screening</text>
+<text x="844" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Finds personal data</text>
+<text x="844" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">Tokenizes (masks)</text>
+<text x="844" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">Runs in the bank</text>
+<rect x="984" y="442" width="140" height="128" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="994" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Review</text>
+<text x="994" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Reviewer approves,</text>
+<text x="994" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">rejects or adds a rule</text>
+<text x="994" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">Uploads and flagged</text>
+<text x="994" y="523" font-size="11" font-weight="400" text-anchor="start" fill="#555">requests</text>
+<rect x="1134" y="442" width="142" height="128" rx="6" fill="#fff" stroke="#e0b870" stroke-width="1.2"/>
+<text x="1144" y="461" font-size="12" font-weight="700" text-anchor="start" fill="#222">Approved catalog</text>
+<text x="1144" y="478" font-size="11" font-weight="400" text-anchor="start" fill="#555">Verified data with</text>
+<text x="1144" y="493" font-size="11" font-weight="400" text-anchor="start" fill="#555">provenance and</text>
+<text x="1144" y="508" font-size="11" font-weight="400" text-anchor="start" fill="#555">permissions</text>
+<line x1="824" y1="506" x2="832" y2="506" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="974" y1="506" x2="982" y2="506" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="1124" y1="506" x2="1132" y2="506" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="684" y="584" width="592" height="66" rx="6" fill="#fff" stroke="#d09a40" stroke-width="1.2"/>
+<text x="694" y="603" font-size="12" font-weight="700" text-anchor="start" fill="#222">Private space (banker_private)</text>
+<text x="694" y="620" font-size="11" font-weight="400" text-anchor="start" fill="#555">Owner only by default; a page can be shared with the team.</text>
+<text x="694" y="635" font-size="11" font-weight="400" text-anchor="start" fill="#555">Never leaves the bank, never trains models for others.</text>
+<line x1="1205" y1="570" x2="1205" y2="582" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="540" y1="670" x2="540" y2="706" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="1000" y1="650" x2="1000" y2="706" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="706" width="1260" height="168" rx="8" fill="#fdf3ee" stroke="#d08a60" stroke-width="1.2"/>
+<text x="44" y="726" font-size="11" font-weight="700" text-anchor="start" fill="#a05020">CAPACITY POOL   destinations behind one OpenAI-compatible API   (policy/routing.yml)</text>
+<rect x="44" y="738" width="236" height="124" rx="6" fill="#fff" stroke="#e0a070" stroke-width="1.2"/>
+<text x="54" y="757" font-size="12" font-weight="700" text-anchor="start" fill="#222">External frontier model</text>
+<text x="54" y="774" font-size="11" font-weight="400" text-anchor="start" fill="#555">Public and tokenized</text>
+<text x="54" y="789" font-size="11" font-weight="400" text-anchor="start" fill="#555">data only</text>
+<text x="54" y="804" font-size="11" font-weight="400" text-anchor="start" fill="#555">Built first, governed</text>
+<text x="54" y="819" font-size="11" font-weight="400" text-anchor="start" fill="#555">Chat, vision</text>
+<rect x="294" y="738" width="236" height="124" rx="6" fill="#fff" stroke="#e0a070" stroke-width="1.2"/>
+<text x="304" y="757" font-size="12" font-weight="700" text-anchor="start" fill="#222">Local detectors (CPU)</text>
+<text x="304" y="774" font-size="11" font-weight="400" text-anchor="start" fill="#555">Personal-data detection,</text>
+<text x="304" y="789" font-size="11" font-weight="400" text-anchor="start" fill="#555">document conversion</text>
+<text x="304" y="804" font-size="11" font-weight="400" text-anchor="start" fill="#555">Built first</text>
+<text x="304" y="819" font-size="11" font-weight="400" text-anchor="start" fill="#555">Runs on the same node</text>
+<rect x="544" y="738" width="236" height="124" rx="6" fill="#fff" stroke="#e0a070" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="554" y="757" font-size="12" font-weight="700" text-anchor="start" fill="#222">Local model (GPU)</text>
+<text x="554" y="774" font-size="11" font-weight="400" text-anchor="start" fill="#555">Chat, vision, embeddings,</text>
+<text x="554" y="789" font-size="11" font-weight="400" text-anchor="start" fill="#555">safety</text>
+<text x="554" y="804" font-size="11" font-weight="400" text-anchor="start" fill="#555">In-bank: needed for My</text>
+<text x="554" y="819" font-size="11" font-weight="400" text-anchor="start" fill="#555">playbook. Later.</text>
+<rect x="794" y="738" width="236" height="124" rx="6" fill="#fff" stroke="#e0a070" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="804" y="757" font-size="12" font-weight="700" text-anchor="start" fill="#222">Local speech (GPU)</text>
+<text x="804" y="774" font-size="11" font-weight="400" text-anchor="start" fill="#555">Narration for the</text>
+<text x="804" y="789" font-size="11" font-weight="400" text-anchor="start" fill="#555">pitch video</text>
+<text x="804" y="804" font-size="11" font-weight="400" text-anchor="start" fill="#555">Later</text>
+<rect x="1044" y="738" width="232" height="124" rx="6" fill="#fff" stroke="#e0a070" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1054" y="757" font-size="12" font-weight="700" text-anchor="start" fill="#222">Local video (GPU)</text>
+<text x="1054" y="774" font-size="11" font-weight="400" text-anchor="start" fill="#555">Scene generation for</text>
+<text x="1054" y="789" font-size="11" font-weight="400" text-anchor="start" fill="#555">the pitch video</text>
+<text x="1054" y="804" font-size="11" font-weight="400" text-anchor="start" fill="#555">Later</text>
+<line x1="300" y1="874" x2="300" y2="908" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="908" width="1260" height="100" rx="8" fill="#fdeeee" stroke="#c06060" stroke-width="1.2"/>
+<text x="44" y="928" font-size="11" font-weight="700" text-anchor="start" fill="#a03030">EVIDENCE PLANE   every request leaves a record   (iis-evidence)</text>
+<rect x="44" y="938" width="380" height="60" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="54" y="957" font-size="12" font-weight="700" text-anchor="start" fill="#222">Audit records (Postgres)</text>
+<text x="54" y="974" font-size="11" font-weight="400" text-anchor="start" fill="#555">time, caller, role, data class, rails fired,</text>
+<text x="54" y="989" font-size="11" font-weight="400" text-anchor="start" fill="#555">decision, destination, tokens, latency</text>
+<rect x="450" y="938" width="200" height="60" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="460" y="957" font-size="12" font-weight="700" text-anchor="start" fill="#222">Auditor dashboard</text>
+<text x="460" y="974" font-size="11" font-weight="400" text-anchor="start" fill="#555">who asked what, what fired</text>
+<rect x="664" y="938" width="200" height="60" rx="6" fill="#fff" stroke="#d99" stroke-width="1.2"/>
+<text x="674" y="957" font-size="12" font-weight="700" text-anchor="start" fill="#222">HR dashboard</text>
+<text x="674" y="974" font-size="11" font-weight="400" text-anchor="start" fill="#555">usage by team (same records)</text>
+<text x="890" y="962" font-size="11" font-weight="400" text-anchor="start" fill="#555">Gateways write a record for each request,</text>
+<text x="890" y="978" font-size="11" font-weight="400" text-anchor="start" fill="#555">including blocked ones.</text>
+<line x1="424" y1="968" x2="448" y2="968" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="1030" width="1260" height="64" rx="8" fill="#f6f6f6" stroke="#aaa" stroke-width="1.2"/>
+<text x="44" y="1050" font-size="11" font-weight="700" text-anchor="start" fill="#555">POLICY AS FILES IN GIT   data-classes  |  routing  |  guardrails  |  access  |  data-gateway  |  app-contract  |  audit</text>
+<text x="44" y="1070" font-size="11" font-weight="400" text-anchor="start" fill="#555">Applied by Ansible as ConfigMaps. Every box above reads them, so one change applies everywhere. Checked offline before any apply.</text>
+<rect x="30" y="1100" width="14" height="14" rx="3" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="50" y="1112" font-size="11" font-weight="400" text-anchor="start" fill="#555">built in the first build (one node, no accelerator)</text>
+<rect x="380" y="1100" width="14" height="14" rx="3" fill="#fff" stroke="#555" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="400" y="1112" font-size="11" font-weight="400" text-anchor="start" fill="#555">later: needs an in-bank GPU model, or the app is switched off</text>
+<text x="790" y="1112" font-size="11" font-weight="400" text-anchor="start" fill="#555">Out of scope for now: upstream feed to the CSIO.</text>
+</g>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2Y2YwMzY5OC01NGNlLTQyODctOTIyMS1kYTFmYmRmYjYzMmYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLKqHicrM7Ce32M8AkhcyZ0AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2NmEwNDE0MC1lYzY1LTQxMmQtOTQ3OS1iMGRjODUyMWVhZmFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoNTejdMU1nuyGrFIU3r7D+AAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggGW+agBnqBlAToS022UBRA0jBHhKOo1OeZoJBifi+gk6kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaH31zyGeLI/T/MyDz6Kj2OsAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIHmc8bpLZCnyza9Pwoj6Mx5uD2zrVZ/r14VWKTTZVWD9ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GU8mZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjZjZjAzNjk4LTU0Y2UtNDI4Ny05MjIxLWRhMWZiZGZiNjMyZi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmE0YTMxM2IyLWM4ZTAtNDk5Ny1iMGNlLTkxMDRkMDM2OGIxZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAZb5qAGeoGUBOhLTbZQFEDSMEeEo6jU55mgkGJ+L6CTqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggg2qAeCI5HURIaf98cMPdxPXqWqbYXT+eQvMlxvuMctyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggTy/D8WYUYBgWgAf9+0FN2f5aOiF21qvF7M7m+VfBi/V0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQFOOWBjqxI5PlI9wmcoYGoUOsQPE3SJ/Apu/wyOQ9Z3N2GvK8NpfYpoi36mQmjeKN+UAkQ3oVzI9qugvbh4o8AY=</c2pa:manifest></metadata></svg>

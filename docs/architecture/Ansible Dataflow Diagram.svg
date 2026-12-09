@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1000" width="1240" height="1000" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<rect width="1240" height="1000" fill="#fff"/>
+<text x="30" y="36" font-size="20" font-weight="700" fill="#222" text-anchor="start">IIS demo platform: how data moves when the Ansible project runs</text>
+<text x="30" y="56" font-size="12" font-weight="400" fill="#666" text-anchor="start">Numbers match the table below. Secrets are marked red.</text>
+<rect x="30" y="100" width="300" height="124" rx="10" fill="#eef3fb" stroke="#5b86c5" stroke-width="1.3"/>
+<text x="44" y="124" font-size="13" font-weight="700" fill="#3b5f99" text-anchor="start">YOUR MACHINE</text>
+<text x="44" y="144" font-size="11" font-weight="400" fill="#444" text-anchor="start">Prompt answers (user, password,</text>
+<text x="44" y="160" font-size="11" font-weight="400" fill="#444" text-anchor="start">region, profile, domain, token)</text>
+<text x="44" y="176" font-size="11" font-weight="400" fill="#444" text-anchor="start">secrets/pull-secret.json (optional)</text>
+<text x="44" y="192" font-size="11" font-weight="400" fill="#444" text-anchor="start">secrets/ SSH key (created here)</text>
+<text x="44" y="208" font-size="11" font-weight="400" fill="#444" text-anchor="start">policy/*.yml, apps/*.yml, playbooks</text>
+<rect x="450" y="100" width="300" height="76" rx="10" fill="#fdf3e6" stroke="#d09a40" stroke-width="1.3"/>
+<text x="464" y="124" font-size="13" font-weight="700" fill="#8a5a10" text-anchor="start">AWS APIs (control plane)</text>
+<text x="464" y="144" font-size="11" font-weight="400" fill="#444" text-anchor="start">EC2, IAM, VPC, Route 53, STS</text>
+<text x="464" y="160" font-size="11" font-weight="400" fill="#444" text-anchor="start">Called with your AWS profile</text>
+<rect x="870" y="100" width="340" height="124" rx="10" fill="#fbeeee" stroke="#c06060" stroke-width="1.3"/>
+<text x="884" y="124" font-size="13" font-weight="700" fill="#a03030" text-anchor="start">RED HAT SERVICES</text>
+<text x="884" y="144" font-size="11" font-weight="400" fill="#444" text-anchor="start">sso.redhat.com  (offline token -> access token)</text>
+<text x="884" y="160" font-size="11" font-weight="400" fill="#444" text-anchor="start">api.openshift.com  (pull secret)</text>
+<text x="884" y="176" font-size="11" font-weight="400" fill="#444" text-anchor="start">subscription service  (RHEL registration)</text>
+<text x="884" y="192" font-size="11" font-weight="400" fill="#444" text-anchor="start">mirror.openshift.com  (installer, oc)</text>
+<text x="884" y="208" font-size="11" font-weight="400" fill="#444" text-anchor="start">registries  (cluster, Keycloak, Postgres images)</text>
+<rect x="450" y="430" width="300" height="124" rx="10" fill="#eef7ee" stroke="#5aa05a" stroke-width="1.3"/>
+<text x="464" y="454" font-size="13" font-weight="700" fill="#2d6a2d" text-anchor="start">INSTALLER HOST (RHEL 9, EC2)</text>
+<text x="464" y="474" font-size="11" font-weight="400" fill="#444" text-anchor="start">Project copy + Python env</text>
+<text x="464" y="490" font-size="11" font-weight="400" fill="#444" text-anchor="start">secrets/pull-secret.json</text>
+<text x="464" y="506" font-size="11" font-weight="400" fill="#444" text-anchor="start">bastion-vars.yml (settings)</text>
+<text x="464" y="522" font-size="11" font-weight="400" fill="#444" text-anchor="start">install.log  (build output)</text>
+<text x="464" y="538" font-size="11" font-weight="400" fill="#444" text-anchor="start">Cluster dir: kubeconfig, metadata</text>
+<rect x="870" y="545" width="340" height="124" rx="10" fill="#f3effa" stroke="#8a6bc0" stroke-width="1.3"/>
+<text x="884" y="569" font-size="13" font-weight="700" fill="#4b3585" text-anchor="start">NEW CLUSTER (single node)</text>
+<text x="884" y="589" font-size="11" font-weight="400" fill="#444" text-anchor="start">OpenShift 4.22, one node</text>
+<text x="884" y="605" font-size="11" font-weight="400" fill="#444" text-anchor="start">Operators: OpenShift AI, Keycloak (+ GPU)</text>
+<text x="884" y="621" font-size="11" font-weight="400" fill="#444" text-anchor="start">Namespaces: iis-identity, iis-gateway,</text>
+<text x="884" y="637" font-size="11" font-weight="400" fill="#444" text-anchor="start">iis-data, iis-evidence, iis-app-&lt;name&gt;</text>
+<text x="884" y="653" font-size="11" font-weight="400" fill="#444" text-anchor="start">Policy ConfigMaps, 2 databases, app registry</text>
+<rect x="30" y="560" width="300" height="92" rx="10" fill="#fafaf0" stroke="#b0b070" stroke-width="1.3"/>
+<text x="44" y="584" font-size="13" font-weight="700" fill="#707020" text-anchor="start">YOUR AWS RESOURCES</text>
+<text x="44" y="604" font-size="11" font-weight="400" fill="#444" text-anchor="start">EC2 instances, volumes, load balancers</text>
+<text x="44" y="620" font-size="11" font-weight="400" fill="#444" text-anchor="start">Route 53 records (cluster URLs)</text>
+<text x="44" y="636" font-size="11" font-weight="400" fill="#444" text-anchor="start">IAM role + profile for the host</text>
+<polyline points="330,130 450,130" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="390.0" cy="130.0" r="11" fill="#fff" stroke="#444" stroke-width="1.3"/>
+<text x="390.0" y="134.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">1</text>
+<polyline points="180,224 180,330 450,470" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="180.0" cy="277.0" r="11" fill="#fff" stroke="#444" stroke-width="1.3"/>
+<text x="180.0" y="281.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">2</text>
+<polyline points="750,470 870,230" fill="none" stroke="#c04040" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="810.0" cy="350.0" r="11" fill="#fff" stroke="#c04040" stroke-width="1.3"/>
+<text x="810.0" y="354.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">3</text>
+<polyline points="600,430 600,178" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="600.0" cy="304.0" r="11" fill="#fff" stroke="#444" stroke-width="1.3"/>
+<text x="600.0" y="308.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">4</text>
+<polyline points="750,520 870,600" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="810.0" cy="560.0" r="11" fill="#fff" stroke="#444" stroke-width="1.3"/>
+<text x="810.0" y="564.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">5</text>
+<polyline points="480,178 200,560" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="340.0" cy="369.0" r="11" fill="#fff" stroke="#444" stroke-width="1.3"/>
+<text x="340.0" y="373.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">6</text>
+<polyline points="450,520 40,520 40,226" fill="none" stroke="#c04040" stroke-width="1.6" marker-end="url(#a)"/>
+<circle cx="245.0" cy="520.0" r="11" fill="#fff" stroke="#c04040" stroke-width="1.3"/>
+<text x="245.0" y="524.0" font-size="11" font-weight="700" fill="#222" text-anchor="middle">7</text>
+<rect x="30" y="760" width="1180" height="215" rx="10" fill="#fafafa" stroke="#bbb" stroke-width="1.3"/>
+<text x="44" y="782" font-size="12" font-weight="700" fill="#222" text-anchor="start">WHAT EACH ARROW CARRIES</text>
+<circle cx="52" cy="798" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="802" font-size="10" font-weight="700" fill="#222" text-anchor="middle">1</text>
+<text x="72" y="802" font-size="11" font-weight="700" fill="#222" text-anchor="start">Laptop -> AWS APIs</text>
+<text x="240" y="802" font-size="11" font-weight="400" fill="#444" text-anchor="start">Your AWS profile signs calls that create the key pair, security group, IAM role and the installer EC2 instance.</text>
+<circle cx="52" cy="822" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="826" font-size="10" font-weight="700" fill="#222" text-anchor="middle">2</text>
+<text x="72" y="826" font-size="11" font-weight="700" fill="#222" text-anchor="start">Laptop -> host (SSH)</text>
+<text x="240" y="826" font-size="11" font-weight="400" fill="#444" text-anchor="start">The project files, secrets/pull-secret.json if present, and bastion-vars.yml (settings; no passwords).</text>
+<circle cx="52" cy="846" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="850" font-size="10" font-weight="700" fill="#222" text-anchor="middle">3</text>
+<text x="72" y="850" font-size="11" font-weight="700" fill="#222" text-anchor="start">Host -> Red Hat</text>
+<text x="240" y="850" font-size="11" font-weight="400" fill="#444" text-anchor="start">RHEL username + password to register; offline token to get a pull secret; downloads of installer and oc; image pulls use the pull secret.</text>
+<circle cx="52" cy="870" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="874" font-size="10" font-weight="700" fill="#222" text-anchor="middle">4</text>
+<text x="72" y="874" font-size="11" font-weight="700" fill="#222" text-anchor="start">Host -> AWS APIs</text>
+<text x="240" y="874" font-size="11" font-weight="400" fill="#444" text-anchor="start">openshift-install builds the cluster using the host's IAM role, so no AWS keys are copied to the host.</text>
+<circle cx="52" cy="894" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="898" font-size="10" font-weight="700" fill="#222" text-anchor="middle">5</text>
+<text x="72" y="898" font-size="11" font-weight="700" fill="#222" text-anchor="start">Host -> cluster</text>
+<text x="240" y="898" font-size="11" font-weight="400" fill="#444" text-anchor="start">kubeconfig lets Ansible install operators, add the admin user, apply policy, create databases and sign-in, onboard each app and check it follows the contract.</text>
+<circle cx="52" cy="918" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="922" font-size="10" font-weight="700" fill="#222" text-anchor="middle">6</text>
+<text x="72" y="922" font-size="11" font-weight="700" fill="#222" text-anchor="start">AWS APIs -> resources</text>
+<text x="240" y="922" font-size="11" font-weight="400" fill="#444" text-anchor="start">The calls in 1 and 4 become the EC2 instance, disks, load balancers, DNS records and the IAM role.</text>
+<circle cx="52" cy="942" r="9" fill="#fff" stroke="#444"/>
+<text x="52" y="946" font-size="10" font-weight="700" fill="#222" text-anchor="middle">7</text>
+<text x="72" y="946" font-size="11" font-weight="700" fill="#222" text-anchor="start">Host -> laptop</text>
+<text x="240" y="946" font-size="11" font-weight="400" fill="#444" text-anchor="start">kubeconfig and the admin password are fetched into your local secrets/ folder after the build.</text>
+<text x="30" y="990" font-size="11" font-weight="400" fill="#a03030" text-anchor="start">Protected: passwords and tokens are no_log; secrets/ is git-ignored; the pull secret is copied with mode 0600.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpjNmQ0ZDBjYy0zYTYwLTQ1ODktOWRmZS0yM2JlNzc0YjYxMWIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaIIGhbc6CSDSKddRN8SFJVQAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpjMTA0ZjJmMy0zNGZjLTQyYjktOTUxNC1iYzNiZDhiOTNhMDRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoANAulC9KsUe7JQeRbAuthgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggyEZlRlOVP3Y2Ne1jvXzOuf8V2j/sysC6oVQDLmVbFV2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHxFxxHnFFvvoGqqOK4JhUAAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIAnzPsNy3ogqxpoRnzHvl2He3JFcP5iM3vh6plM0D12+ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GStMZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmM2ZDRkMGNjLTNhNjAtNDU4OS05ZGZlLTIzYmU3NzRiNjExYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjA1NzZlNjA4LWU1NjMtNDBkYy1hYzlhLTBlNzM5YmEwM2VjYnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDIRmVGU5U/djY17WO9fM65/xXaP+zKwLqhVAMuZVsVXaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggTRNCQhSjNeH+ZvYUCe9NEETsxBcxeqquarzCtGYdCRmiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggtqpoeRK74cFmmUdnb7yDDJd2r9Q/59VlnMfxdA+cot50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQOqZh9ExCftK8KQw0LtgPe1IxsPeMUfJxS0gaNaEK7F/nhm68XtOlWE/rDcV/6XdZwHwnbnXmh8bPcGrY+3lOvs=</c2pa:manifest></metadata></svg>
