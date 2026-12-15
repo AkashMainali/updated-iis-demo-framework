@@ -1,0 +1,54 @@
+# The PII/NPI detector (Piiranha, CPU) served by OpenShift AI as a KServe InferenceService in Standard (raw) mode.
+# It is the same container as before (the amboy image in its pii_model role, with the base model baked in), now
+# managed by KServe, so it shows up under Model serving in the OpenShift AI dashboard.
+# Without this service the de-identification falls back to the pattern rules alone and misses account numbers,
+# so it is part of the privacy claim.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: amboy-pii-model
+  labels: {opendatahub.io/dashboard: "true"}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+    openshift.io/display-name: "Amboy PII/NPI detector (Piiranha)"
+    security.opendatahub.io/enable-auth: "false"   # only Amboy's own pods call it, inside the namespace
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    serviceAccountName: amboy
+    containers:
+      - name: kserve-container
+        image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+        imagePullPolicy: Always
+        env:
+          - {name: AMBOY_ROLE, value: "pii_model"}
+          - {name: PORT, value: "8080"}
+          # No internet from this namespace: use the models baked into the image and skip the update check.
+          - {name: HF_HUB_OFFLINE, value: "1"}
+          - {name: TRANSFORMERS_OFFLINE, value: "1"}
+          - {name: AMBOY_S3_ENDPOINT, value: "http://amboy-minio:9000"}
+          - name: AMBOY_S3_ACCESS_KEY
+            valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+          - name: AMBOY_S3_SECRET_KEY
+            valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+        ports: [{containerPort: 8080, protocol: TCP}]
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          initialDelaySeconds: 40
+          periodSeconds: 10
+        resources:
+          requests: {cpu: 500m, memory: 1536Mi}
+          limits: {cpu: "2", memory: 3Gi}
+---
+# A fixed name for the gateway to call. KServe's own service names vary between versions, so this Service
+# is owned here and points at the predictor pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-pii-model
+spec:
+  selector:
+    serving.kserve.io/inferenceservice: amboy-pii-model
+    component: predictor
+  ports: [{name: http, port: 8080, targetPort: 8080}]

@@ -1,0 +1,35 @@
+# Redeploy: restart the app services so they pick up the latest images from iis-build (built with
+# playbooks/app-build.yml), wait for them, then check health. It does not touch the model, the database or the
+# vault. Run it from the console (Pipelines) or:
+#   oc create -f - <<< 'apiVersion: tekton.dev/v1
+#   kind: PipelineRun
+#   metadata: {generateName: amboy-redeploy-, namespace: iis-app-amboy-ci}
+#   spec: {pipelineRef: {name: amboy-redeploy}, taskRunTemplate: {serviceAccountName: amboy-pipeline}}'
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: amboy-redeploy
+  namespace: iis-app-amboy-ci
+spec:
+  tasks:
+    - name: roll
+      taskRef: {name: amboy-oc}
+      params:
+        - name: script
+          value: |
+            NS=iis-app-amboy
+            DEPLOYS="amboy-deid-gateway amboy-metrics-engine amboy-compare-agent amboy-web"
+            for d in $DEPLOYS; do oc -n $NS rollout restart deploy/$d; done
+            for d in $DEPLOYS; do oc -n $NS rollout status deploy/$d --timeout=300s; done
+            echo "rolled: $DEPLOYS"
+    - name: smoke
+      runAfter: [roll]
+      taskRef: {name: amboy-py}
+      params:
+        - name: script
+          value: |
+            import httpx
+            for svc in ["amboy-deid-gateway", "amboy-compare-agent", "amboy-metrics-engine"]:
+                r = httpx.get("http://%s.iis-app-amboy.svc:8080/healthz" % svc, timeout=30)
+                print("smoke %s -> %s" % (svc, r.status_code))
+                r.raise_for_status()

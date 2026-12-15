@@ -1,0 +1,13 @@
+---
+# Models-as-a-Service (MaaS) with Red Hat Connectivity Link: the access boundary's product answer for subscriptions,
+# token quotas and API keys. Stage 1 installs what MaaS needs and turns it on. It is NOT part of site.yml: run it on
+# purpose, because it adds operators and changes the DataScienceCluster. Stage 2 (models, subscriptions) follows.
+- name: Install what Models-as-a-Service needs and turn it on
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Prepare the cluster for MaaS
+      ansible.builtin.include_role:
+        name: maas

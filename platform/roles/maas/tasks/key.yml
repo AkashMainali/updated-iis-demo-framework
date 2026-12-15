@@ -1,0 +1,56 @@
+---
+# Mint a MaaS API key for the user gateway's service account, bound to one subscription, and keep it as a secret.
+# Inputs: _key_secret (secret name), _key_subscription, _key_label. The key is shown once, so this only creates it
+# when the secret is missing. Delete the secret to rotate it.
+- name: Look for an existing MaaS key for the user gateway
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: "{{ _key_secret }}"
+    namespace: iis-gateway
+  register: _maas_keysecret
+
+# The key is shown once, so it is created only when the secret is missing. Delete the secret to rotate it.
+- name: Sign in as the service account for a moment
+  ansible.builtin.command:
+    argv: ["{{ ocp_bin_dir }}/oc", create, token, iis-maas-client, -n, iis-gateway, --duration=10m]
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: _maas_sa_token
+  changed_when: false
+  no_log: true
+  when: _maas_keysecret.resources | length == 0
+
+- name: Ask MaaS for an API key bound to the subscription
+  ansible.builtin.uri:
+    url: "https://{{ maas_host }}/maas-api/v1/api-keys"
+    method: POST
+    headers: {Authorization: "Bearer {{ _maas_sa_token.stdout }}"}
+    body_format: json
+    body: {name: "{{ _key_label }}", subscription: "{{ _key_subscription }}"}
+    validate_certs: false
+    status_code: [200, 201]
+  register: _maas_newkey
+  retries: 6
+  delay: 10
+  until: _maas_newkey is succeeded
+  no_log: true
+  when: _maas_keysecret.resources | length == 0
+
+- name: Keep the MaaS key where only the user gateway can read it
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: "{{ _key_secret }}", namespace: iis-gateway}
+      type: Opaque
+      stringData: {key: "{{ _maas_newkey.json.key }}"}
+  no_log: true
+  when: _maas_keysecret.resources | length == 0
+
+- name: Read the key back to test it
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: "{{ _key_secret }}"
+    namespace: iis-gateway
+  register: _maas_keyread
+  no_log: true

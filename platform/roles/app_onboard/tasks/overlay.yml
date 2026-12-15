@@ -1,0 +1,115 @@
+---
+# Run a demo made of several services in its own namespace. Needs: a (with a.deploy), the namespace already made.
+# Creates the demo's own secret once (generated values are never printed), the ConfigMaps built from files in the demo
+# folder, applies the kustomize folder, adds the route, then waits for every service and setup job.
+- name: "Check the deploy folder exists for {{ a.name }}"
+  ansible.builtin.stat:
+    path: "{{ demos_dir }}/{{ a.name }}/{{ a.deploy.overlay }}/kustomization.yaml"
+  register: _ov
+
+- name: "Stop if the deploy folder is missing for {{ a.name }}"
+  ansible.builtin.assert:
+    that: _ov.stat.exists
+    fail_msg: "demos/{{ a.name }}/{{ a.deploy.overlay }}/kustomization.yaml not found."
+    quiet: true
+
+- name: "Look for the existing secret: {{ a.deploy.secret.name }}"
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: "{{ a.deploy.secret.name }}"
+    namespace: "iis-app-{{ a.name }}"
+  register: _ov_secret
+  no_log: true
+
+- name: "Generate the secret values (fresh for every entry set to random): {{ a.deploy.secret.name }}"
+  ansible.builtin.set_fact:
+    _ov_vals: >-
+      {{ _ov_vals | default({}) | combine({item.key:
+         (lookup('ansible.builtin.password', '/dev/null length=24 chars=ascii_letters,digits')
+          if item.value == 'random' else item.value)}) }}
+  loop: "{{ a.deploy.secret.entries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: _ov_secret.resources | length == 0
+  no_log: true
+
+- name: "Create the secret once, kept on later runs so stored data stays readable: {{ a.deploy.secret.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: "{{ a.deploy.secret.name }}", namespace: "iis-app-{{ a.name }}"}
+      type: Opaque
+      stringData: "{{ _ov_vals }}"
+  when: _ov_secret.resources | length == 0
+  no_log: true
+
+- name: "Create the ConfigMaps from files in the demo folder: {{ a.name }}"
+  vars:
+    _raw: "{{ lookup('ansible.builtin.file', demos_dir ~ '/' ~ a.name ~ '/' ~ cm.file) }}"
+    _cm_data: "{{ {cm.key: lookup('ansible.builtin.template', 'replace.j2')} }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: "{{ cm.name }}", namespace: "iis-app-{{ a.name }}"}
+      data: "{{ _cm_data }}"
+  loop: "{{ a.deploy.configmaps | default([]) }}"
+  loop_control:
+    loop_var: cm
+    label: "{{ cm.name }}"
+
+- name: "Apply the deploy folder: {{ a.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - apply
+      - "--kustomize={{ demos_dir }}/{{ a.name }}/{{ a.deploy.overlay }}"
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: _ov_apply
+  changed_when: _ov_apply.stdout_lines | reject('search', 'unchanged') | list | length > 0
+
+- name: "Open the route: {{ a.name }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: route.openshift.io/v1
+      kind: Route
+      metadata:
+        name: "{{ a.name }}"
+        namespace: "iis-app-{{ a.name }}"
+        annotations:
+          haproxy.router.openshift.io/timeout: "{{ a.deploy.route.timeout | default('60s') }}"
+      spec:
+        host: "{{ a.hostname_prefix }}.{{ apps_domain }}"
+        to: {kind: Service, name: "{{ a.deploy.route.service }}"}
+        port: {targetPort: "{{ a.deploy.route.port }}"}
+        tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+
+- name: "Wait for the setup jobs (schema, buckets, vault key): {{ a.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - wait
+      - --for=condition=complete
+      - job
+      - --all
+      - "--namespace=iis-app-{{ a.name }}"
+      - --timeout=900s
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  changed_when: false
+
+- name: "Wait for every service to be ready: {{ a.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - rollout
+      - status
+      - "{{ item }}"
+      - "--namespace=iis-app-{{ a.name }}"
+      - --timeout=900s
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  loop: "{{ a.deploy.wait_for }}"
+  changed_when: false

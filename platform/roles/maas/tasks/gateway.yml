@@ -1,0 +1,98 @@
+---
+# The MaaS controller refuses to reconcile until the gateway openshift-ingress/maas-default-gateway exists.
+# It is a plain Gateway API object on the OpenShift gateway class; the controller adds the policies to it.
+- name: Create a self-signed issuer for the MaaS gateway certificate
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: cert-manager.io/v1
+      kind: Issuer
+      metadata: {name: maas-selfsigned, namespace: openshift-ingress}
+      spec: {selfSigned: {}}
+
+- name: Request the gateway certificate
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: cert-manager.io/v1
+      kind: Certificate
+      metadata: {name: maas-gateway-tls, namespace: openshift-ingress}
+      spec:
+        secretName: maas-gateway-tls
+        dnsNames: ["{{ maas_host }}"]
+        issuerRef: {name: maas-selfsigned, kind: Issuer}
+
+- name: Create the MaaS gateway
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: maas-default-gateway
+        namespace: openshift-ingress
+        annotations:
+          opendatahub.io/managed: "false"
+          security.opendatahub.io/authorino-tls-bootstrap: "true"
+      spec:
+        gatewayClassName: openshift-default
+        listeners:
+          - name: https
+            hostname: "{{ maas_host }}"
+            port: 443
+            protocol: HTTPS
+            tls:
+              mode: Terminate
+              certificateRefs: [{kind: Secret, name: maas-gateway-tls}]
+            allowedRoutes: {namespaces: {from: All}}
+
+# Authorino checks every request at the gateway. Red Hat's guide has it serve over TLS with a cluster-issued certificate.
+- name: Find Authorino
+  kubernetes.core.k8s_info:
+    api_version: operator.authorino.kuadrant.io/v1beta1
+    kind: Authorino
+    namespace: kuadrant-system
+  register: _maas_authorino
+
+- name: Ask OpenShift to issue a certificate for the Authorino service
+  kubernetes.core.k8s:
+    state: patched
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{ _maas_authorino.resources[0].metadata.name }}-authorino-authorization"
+        namespace: kuadrant-system
+        annotations:
+          service.beta.openshift.io/serving-cert-secret-name: authorino-server-cert
+  when: _maas_authorino.resources | length > 0
+
+- name: Turn on TLS for Authorino
+  kubernetes.core.k8s:
+    state: patched
+    definition:
+      apiVersion: operator.authorino.kuadrant.io/v1beta1
+      kind: Authorino
+      metadata: {name: "{{ _maas_authorino.resources[0].metadata.name }}", namespace: kuadrant-system}
+      spec:
+        listener:
+          tls: {enabled: true, certSecretRef: {name: authorino-server-cert}}
+  when: _maas_authorino.resources | length > 0
+
+- name: Wait for the gateway to be programmed
+  kubernetes.core.k8s_info:
+    api_version: gateway.networking.k8s.io/v1
+    kind: Gateway
+    name: maas-default-gateway
+    namespace: openshift-ingress
+  register: _maas_gw
+  until: >-
+    (_maas_gw.resources | default([])) | length > 0 and
+    ((_maas_gw.resources | default([]))[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Programmed')
+    | selectattr('status', 'equalto', 'True') | list | length > 0)
+  retries: 30
+  delay: 10
+  failed_when: false
+
+- name: Report the gateway
+  ansible.builtin.debug:
+    msg: >-
+      Gateway {{ maas_host }}: {{ ((_maas_gw.resources | default([])) | default([{}]))[0].status.conditions | default([]) | map(attribute='type') | list }}.
+      Check the tenant with: oc get aitenant,maastenantconfig -A

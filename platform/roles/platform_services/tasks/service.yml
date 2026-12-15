@@ -1,4 +1,48 @@
 ---
+- name: "Let the gateway find which namespace a caller is in"
+  kubernetes.core.k8s:
+    definition:
+      - apiVersion: v1
+        kind: ServiceAccount
+        metadata: {name: user-gateway, namespace: iis-gateway}
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata: {name: iis-user-gateway-caller-lookup}
+        rules: [{apiGroups: [""], resources: [pods], verbs: [get, list]}]
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata: {name: iis-user-gateway-caller-lookup}
+        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: iis-user-gateway-caller-lookup}
+        subjects: [{kind: ServiceAccount, name: user-gateway, namespace: iis-gateway}]
+  when: svc.name == 'user-gateway'
+
+- name: "Settings every service gets: {{ svc.name }}"
+  ansible.builtin.set_fact:
+    _base_env:
+      - {name: IIS_SERVICE_NAME, value: "{{ svc.name }}"}
+      - {name: IIS_POLICY_PATH, value: /etc/iis-policy}
+      - {name: IIS_APPS_PATH, value: /etc/iis-apps}
+      - {name: IIS_OIDC_ISSUER, value: "https://{{ identity_hostname }}/realms/{{ identity_realm }}"}
+      - {name: IIS_GUARDRAILS_URL, value: "http://guardrails.iis-gateway.svc:8080"}
+      - {name: IIS_INTAKE_URL, value: "http://intake-agent.iis-data.svc:8080"}
+      - {name: IIS_PROVIDER_URL, value: "{{ ('https://' ~ maas_host ~ '/' ~ maas_model_namespace ~ '/' ~ maas_model_name ~ '/v1') if inference_route == 'maas' else provider_url }}"}
+      - {name: IIS_PROVIDER_VERIFY_TLS, value: "{{ 'false' if inference_route == 'maas' else 'true' }}"}
+      - {name: IIS_PROVIDER_MODEL, value: "{{ provider_model }}"}
+      - {name: IIS_PROVIDER_DESTINATION, value: "{{ provider_destination }}"}
+      - {name: IIS_LOCAL_URL, value: "{{ 'https://' ~ maas_host ~ '/' ~ maas_model_namespace ~ '/' ~ local_model_name ~ '/v1' }}"}
+      - {name: IIS_LOCAL_MODEL, value: "{{ local_model_name }}"}
+      - {name: IIS_LOCAL_VERIFY_TLS, value: "false"}
+      - name: IIS_LOCAL_KEY
+        valueFrom: {secretKeyRef: {name: iis-maas-key-local, key: key, optional: true}}
+      - name: IIS_PROVIDER_KEY
+        valueFrom: {secretKeyRef: {name: "{{ 'iis-maas-key' if inference_route == 'maas' else 'iis-provider-keys' }}", key: key, optional: true}}
+      - name: IIS_EVIDENCE_DB_USER
+        valueFrom: {secretKeyRef: {name: iis-evidence-db, key: username, optional: true}}
+      - name: IIS_EVIDENCE_DB_HOST
+        valueFrom: {secretKeyRef: {name: iis-evidence-db, key: host, optional: true}}
+      - name: IIS_EVIDENCE_DB_PASSWORD
+        valueFrom: {secretKeyRef: {name: iis-evidence-db, key: password, optional: true}}
+
 - name: "Deploy {{ svc.name }}"
   kubernetes.core.k8s:
     definition:
@@ -12,20 +56,18 @@
         replicas: 1
         selector: {matchLabels: {app: "{{ svc.name }}"}}
         template:
-          metadata: {labels: {app: "{{ svc.name }}"}}
+          # Changes on every run, so a rebuilt image is picked up (the image tag stays the same).
+          metadata:
+            labels: {app: "{{ svc.name }}"}
+            annotations: {iis/deployed-at: "{{ now(utc=true).strftime('%Y%m%d%H%M%S') }}"}
           spec:
+            serviceAccountName: "{{ svc.service_account | default('default') }}"
             containers:
               - name: "{{ svc.name }}"
                 image: "{{ service_images[svc.name] }}"
+                command: "{{ svc.command | default([]) }}"
                 ports: [{containerPort: "{{ svc.port }}"}]
-                env:
-                  - {name: IIS_POLICY_PATH, value: /etc/iis-policy}
-                  - {name: IIS_APPS_PATH, value: /etc/iis-apps}
-                  - {name: IIS_OIDC_ISSUER, value: "https://{{ identity_hostname }}/realms/{{ identity_realm }}"}
-                  - name: IIS_EVIDENCE_DB_HOST
-                    valueFrom: {secretKeyRef: {name: iis-evidence-db, key: host, optional: true}}
-                  - name: IIS_EVIDENCE_DB_PASSWORD
-                    valueFrom: {secretKeyRef: {name: iis-evidence-db, key: password, optional: true}}
+                env: "{{ _base_env + (svc.env | default([])) + (nemo_env | default([]) if svc.name == 'guardrails' else []) }}"
                 volumeMounts:
                   - {name: policy, mountPath: /etc/iis-policy, readOnly: true}
                   - {name: apps, mountPath: /etc/iis-apps, readOnly: true}

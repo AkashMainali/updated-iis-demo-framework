@@ -24,7 +24,27 @@
           app.kubernetes.io/part-of: iis-ai-demo-framework
   loop: "{{ policy_namespaces }}"
 
-- name: Apply each policy file as a ConfigMap in each namespace
+- name: Commit the policy files to git and let Argo CD apply them (policy_delivery gitops)
+  ansible.builtin.include_role:
+    name: gitops
+    tasks_from: push.yml
+  when: policy_delivery == 'gitops'
+
+- name: Wait for Argo CD to apply this version of the policy
+  kubernetes.core.k8s_info:
+    kind: ConfigMap
+    name: iis-policy-routing
+    namespace: iis-gateway
+  register: _policy_live
+  until: >-
+    (((_policy_live.resources | default([])) | first | default({})).get('metadata', {}).get('annotations', {})).get('iis.policy/version', '')
+    == _policy_version
+  retries: 30
+  delay: 10
+  when: policy_delivery == 'gitops'
+
+- name: Apply each policy file as a ConfigMap in each namespace (policy_delivery ansible)
+  when: policy_delivery == 'ansible'
   kubernetes.core.k8s:
     state: present
     definition:

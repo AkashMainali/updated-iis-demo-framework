@@ -1,0 +1,9 @@
+---
+- name: Create the platform namespaces
+  kubernetes.core.k8s:
+    definition: "{{ item }}"
+  loop: >-
+    {{ lookup('ansible.builtin.file', stack_dir ~ '/namespaces/platform-infra.yaml') | from_yaml_all
+    | select | selectattr('metadata.name', 'in', stack_namespaces) | list }}
+  loop_control:
+    label: "{{ item.metadata.name }}"

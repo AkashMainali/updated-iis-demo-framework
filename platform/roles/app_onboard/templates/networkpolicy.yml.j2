@@ -10,6 +10,10 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels: {policy-group.network.openshift.io/ingress: ""}
+    # the demo's own pipelines and dashboard namespace (iis-app-<name>-ci), if it has one
+    - from:
+        - namespaceSelector:
+            matchLabels: {iis.app/ci-for: {{ a.name }}}
     # a demo made of several services may talk between them
     - from:
         - podSelector: {}

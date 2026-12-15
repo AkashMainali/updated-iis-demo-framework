@@ -1,0 +1,199 @@
+# Two small reusable Tekton Tasks the Amboy pipelines compose:
+#   amboy-oc  — runs an oc/bash script in the OpenShift CLI image (builds, rollouts, jobs)
+#   amboy-py  — runs a python script in the amboy image (httpx calls to the app services)
+# Both take a single `script` param so the Pipelines stay declarative + readable.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: amboy-oc
+  namespace: iis-app-amboy-ci
+  labels: {demo: amboy, app.kubernetes.io/part-of: amboy}
+spec:
+  params:
+    - {name: script, type: string, description: "bash/oc script to run"}
+  workspaces:
+    - {name: src, optional: true, description: "optional cloned repo (for binary builds)"}
+  steps:
+    - name: run
+      image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        $(params.script)
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: amboy-py
+  namespace: iis-app-amboy-ci
+  labels: {demo: amboy, app.kubernetes.io/part-of: amboy}
+spec:
+  params:
+    - {name: script, type: string, description: "python script (app + httpx available)"}
+  steps:
+    - name: run
+      image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+      imagePullPolicy: Always
+      env:
+        - {name: PYTHONUNBUFFERED, value: "1"}
+      script: |
+        #!/usr/bin/env python3
+        $(params.script)
+---
+# Document-processing as an OpenShift Pipeline: de-identify a report and store a
+# de-identified artifact, by orchestrating the EXISTING deid-gateway endpoints
+# (/detect_text -> /commit_artifact). A batch path beside the interactive
+# Sensitive Document Intake; reuses the same service + privacy boundary.
+#   tkn pipeline start amboy-doc-process -n iis-app-amboy-ci \
+#     -p artifact_name="Acme FY2025" -p text="Loan AMB-2025-100024 ... SSN 900-12-3456"
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: amboy-doc-process
+  namespace: iis-app-amboy-ci
+  labels: {demo: amboy, app.kubernetes.io/part-of: amboy}
+spec:
+  params:
+    - {name: artifact_name, type: string}
+    - {name: text, type: string, description: "raw document text to de-identify"}
+    - {name: roles, type: string, default: "npi-analyst"}
+  tasks:
+    - name: detect-and-store
+      params:
+        - {name: name, value: "$(params.artifact_name)"}
+        - {name: text, value: "$(params.text)"}
+        - {name: roles, value: "$(params.roles)"}
+      taskSpec:
+        params:
+          - {name: name, type: string}
+          - {name: text, type: string}
+          - {name: roles, type: string}
+        results:
+          - {name: artifact_id, description: "stored de-identified artifact id"}
+        steps:
+          - name: detect-commit
+            image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+            imagePullPolicy: Always
+            env:
+              - {name: DOC_NAME, value: "$(params.name)"}
+              - {name: DOC_TEXT, value: "$(params.text)"}
+              - {name: ROLES, value: "$(params.roles)"}
+            script: |
+              #!/usr/bin/env python3
+              import os, httpx
+              DEID = "http://amboy-deid-gateway.iis-app-amboy.svc:8080"
+              H = {"X-Amboy-Roles": os.environ["ROLES"], "Content-Type": "application/json"}
+              text, name = os.environ["DOC_TEXT"], os.environ["DOC_NAME"]
+              d = httpx.post(DEID + "/detect_text", json={"text": text}, headers=H, timeout=180).json()
+              spans = d.get("spans", [])
+              print("STEP detect: %d entities -> %s" % (len(spans), sorted({s['type'] for s in spans})))
+              accepted = [{"start": s["start"], "end": s["end"], "type": s["type"]} for s in spans]
+              r = httpx.post(DEID + "/commit_artifact", headers=H, timeout=180,
+                             json={"name": name, "filename": name + ".txt", "kind": "document",
+                                   "text": text, "accepted": accepted}).json()
+              aid = r.get("artifact_id", "")
+              print("STEP commit: artifact=%s tokenized=%s deid_chars=%s" %
+                    (aid, r.get("entities"), r.get("deid_chars")))
+              open("$(results.artifact_id.path)", "w").write(aid)
+---
+# Comparison run as an OpenShift Pipeline: comparability -> index -> compare_docs,
+# orchestrating the EXISTING compare-agent endpoints. Produces an indexed comparison
+# (with LLM-authored suggested questions) ready in AI Insights.
+#   tkn pipeline start amboy-comparison -n iis-app-amboy-ci \
+#     -p artifact_a=<id> -p artifact_b=<id> -p name="Acme FY24 vs FY25"
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: amboy-comparison
+  namespace: iis-app-amboy-ci
+  labels: {demo: amboy, app.kubernetes.io/part-of: amboy}
+spec:
+  params:
+    - {name: artifact_a, type: string}
+    - {name: artifact_b, type: string}
+    - {name: name, type: string}
+    - {name: roles, type: string, default: "npi-analyst"}
+  tasks:
+    - name: comparability-index-compare
+      params:
+        - {name: a, value: "$(params.artifact_a)"}
+        - {name: b, value: "$(params.artifact_b)"}
+        - {name: name, value: "$(params.name)"}
+        - {name: roles, value: "$(params.roles)"}
+      taskSpec:
+        params:
+          - {name: a, type: string}
+          - {name: b, type: string}
+          - {name: name, type: string}
+          - {name: roles, type: string}
+        results:
+          - {name: comparison_id, description: "indexed comparison id"}
+        steps:
+          - name: run
+            image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+            imagePullPolicy: Always
+            env:
+              - {name: A, value: "$(params.a)"}
+              - {name: B, value: "$(params.b)"}
+              - {name: NAME, value: "$(params.name)"}
+              - {name: ROLES, value: "$(params.roles)"}
+            script: |
+              #!/usr/bin/env python3
+              import os, re, httpx
+              AG = "http://amboy-compare-agent.iis-app-amboy.svc:8080"
+              H = {"X-Amboy-Roles": os.environ["ROLES"], "Content-Type": "application/json"}
+              a, b, name = os.environ["A"], os.environ["B"], os.environ["NAME"]
+              cmp = httpx.post(AG + "/comparability", json={"artifact_a": a, "artifact_b": b}, headers=H, timeout=240).json()
+              print("STEP comparability: comparable=%s fields=%s" %
+                    (cmp.get("comparable"), [f["label"] for f in cmp.get("fields", [])]))
+              cid = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-") or "cmp"
+              ix = httpx.post(AG + "/index_comparison", headers=H, timeout=300,
+                              json={"comparison_id": cid, "label": name, "artifact_a": a, "artifact_b": b,
+                                    "accepted_fields": cmp.get("fields", []),
+                                    "suggested_questions": cmp.get("suggested_questions", [])}).json()
+              print("STEP index: chunks=%s metrics=%s" % (ix.get("chunks_indexed"), ix.get("metrics")))
+              cd = httpx.post(AG + "/compare_docs", json={"comparison_id": cid}, headers=H, timeout=240).json()
+              print("STEP compare_docs: %d comparable metrics" % len(cd.get("metrics", [])))
+              print("DONE comparison_id=%s (open it under AI Insights)" % cid)
+              open("$(results.comparison_id.path)", "w").write(cid)
+---
+# Governance / ops as an OpenShift Pipeline. action = seed | audit-export.
+#   tkn pipeline start amboy-governance -n iis-app-amboy-ci -p action=seed
+#   tkn pipeline start amboy-governance -n iis-app-amboy-ci -p action=audit-export
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: amboy-governance
+  namespace: iis-app-amboy-ci
+  labels: {demo: amboy, app.kubernetes.io/part-of: amboy}
+spec:
+  params:
+    - {name: action, type: string, description: "seed | audit-export"}
+  tasks:
+    - name: audit-export
+      when:
+        - {input: "$(params.action)", operator: in, values: ["audit-export"]}
+      taskRef: {name: amboy-py}
+      params:
+        - name: script
+          value: |
+            import httpx
+            AG = "http://amboy-compare-agent.iis-app-amboy.svc:8080"
+            H = {"X-Amboy-Roles": "npi-audit"}
+            d = httpx.get(AG + "/audit", params={"limit": 500}, headers=H, timeout=60).json()
+            rows = d.get("rows", []) if isinstance(d, dict) else (d or [])
+            print("AUDIT export: %d rows (append-only, NPI-free)" % len(rows))
+            for r in rows[:20]:
+                print("  ", r.get("ts", ""), r.get("actor", ""), r.get("action", ""), r.get("resource", ""))
+    - name: seed
+      when:
+        - {input: "$(params.action)", operator: in, values: ["seed"]}
+      taskRef: {name: amboy-oc}
+      params:
+        - name: script
+          value: |
+            # The seed job's pod template lives in the app namespace as a suspended CronJob; run it once.
+            J=amboy-seed-$(date +%s)
+            oc -n iis-app-amboy create job "$J" --from=cronjob/amboy-seed-template
+            oc -n iis-app-amboy wait --for=condition=complete "job/$J" --timeout=180s
+            echo "seed job complete"

@@ -24,10 +24,16 @@ routing_destinations:
     examples: [Microsoft Presidio, Docling]
   - name: local-model
     location: local
-    enabled: false  # switch on after a GPU and a served model exist
+    enabled: true  # a Granite model served on CPU by OpenShift AI on its own worker node (34-cpu-model-node.yml, 38-local-model.yml); prompts stay in the cluster. Set false if the model is removed
+    requires_gpu: false  # with a GPU this becomes a larger model (Granite, Nemotron, Qwen3-VL) and gains vision, embeddings and safety
+    capabilities: [chat]
+    examples: [IBM Granite on CPU now; larger models with a GPU]
+  - name: local-multimodal
+    location: local
+    enabled: false  # switch on after a GPU and the served models exist
     requires_gpu: true
-    capabilities: [chat, vision, embeddings, safety]
-    examples: [IBM Granite, NVIDIA Nemotron, Qwen3-VL, NeMo Retriever, Granite Guardian]
+    capabilities: [vision, embeddings, safety]
+    examples: [Qwen3-VL, NeMo Retriever, Granite Guardian]
   - name: local-speech
     location: local
     enabled: false
@@ -44,12 +50,12 @@ routing_destinations:
 # Allowed destinations per data class, in order of preference. One rule per class.
 routing_rules:
   - data_class: public
-    destinations: [external-frontier, local-detectors, local-model, local-speech, local-video]
+    destinations: [external-frontier, local-detectors, local-model, local-multimodal, local-speech, local-video]
   - data_class: tokenized
-    destinations: [external-frontier, local-detectors, local-model, local-speech, local-video]
+    destinations: [external-frontier, local-detectors, local-model, local-multimodal, local-speech, local-video]
   - data_class: internal
-    destinations: [local-detectors, local-model, local-speech, local-video]
+    destinations: [local-detectors, local-model, local-multimodal, local-speech, local-video]
   - data_class: restricted
-    destinations: [local-detectors, local-model]
+    destinations: [local-detectors, local-model, local-multimodal]
   - data_class: banker_private
-    destinations: [local-detectors, local-model, local-speech]
+    destinations: [local-detectors, local-model, local-multimodal, local-speech]

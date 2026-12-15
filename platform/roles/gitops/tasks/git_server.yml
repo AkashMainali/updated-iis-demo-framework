@@ -1,0 +1,161 @@
+---
+- name: Create the git server namespace
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ gitops_git_namespace }}"
+        labels: {app.kubernetes.io/part-of: iis-ai-demo-framework}
+
+- name: Look for an existing admin secret
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ gitops_git_secret }}"
+    namespace: "{{ gitops_git_namespace }}"
+  register: _git_secret
+
+- name: Create the admin password once (never replaced on later runs)
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: "{{ gitops_git_secret }}", namespace: "{{ gitops_git_namespace }}"}
+      type: Opaque
+      stringData:
+        username: "{{ gitops_git_admin_user }}"
+        password: "{{ lookup('ansible.builtin.password', '/dev/null length=28 chars=ascii_letters,digits') }}"
+  when: (_git_secret.resources | default([])) | length == 0
+  no_log: true
+
+- name: Storage, service and route for the git server
+  kubernetes.core.k8s:
+    definition: "{{ item }}"
+  loop:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: {name: gitea-data, namespace: "{{ gitops_git_namespace }}"}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: "{{ gitops_git_storage }}"}}
+    - apiVersion: v1
+      kind: Service
+      metadata: {name: gitea, namespace: "{{ gitops_git_namespace }}"}
+      spec:
+        selector: {app: gitea}
+        ports: [{name: http, port: 3000, targetPort: 3000}]
+    - apiVersion: route.openshift.io/v1
+      kind: Route
+      metadata: {name: gitea, namespace: "{{ gitops_git_namespace }}"}
+      spec:
+        to: {kind: Service, name: gitea}
+        port: {targetPort: http}
+        tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+  loop_control:
+    label: "{{ item.kind }}"
+
+- name: Read the route host
+  kubernetes.core.k8s_info:
+    api_version: route.openshift.io/v1
+    kind: Route
+    name: gitea
+    namespace: "{{ gitops_git_namespace }}"
+  register: _git_route
+
+- name: Run the git server
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: gitea, namespace: "{{ gitops_git_namespace }}"}
+      spec:
+        replicas: 1
+        strategy: {type: Recreate}
+        selector: {matchLabels: {app: gitea}}
+        template:
+          metadata: {labels: {app: gitea}}
+          spec:
+            containers:
+              - name: gitea
+                image: "{{ gitops_git_image }}"
+                # OpenShift runs the pod as a random user id. Gitea refuses to start unless its RUN_USER (taken from USER by the image) is that user, so set both at start.
+                command:
+                  - /bin/sh
+                  - -c
+                  - export USER="$(id -u)"; export GITEA__DEFAULT__RUN_USER="$(id -u)"; exec /usr/bin/dumb-init -- /usr/local/bin/docker-entrypoint.sh
+                ports: [{containerPort: 3000, name: http}]
+                env:
+                  - {name: GITEA__security__INSTALL_LOCK, value: "true"}
+                  - {name: GITEA__database__DB_TYPE, value: sqlite3}
+                  - {name: GITEA__server__ROOT_URL, value: "https://{{ _git_route.resources[0].spec.host }}/"}
+                  - {name: GITEA__server__DISABLE_SSH, value: "true"}
+                  - {name: GITEA__service__DISABLE_REGISTRATION, value: "true"}
+                  - {name: GITEA__repository__DEFAULT_BRANCH, value: "{{ gitops_git_branch }}"}
+                readinessProbe: {httpGet: {path: /api/healthz, port: 3000}, initialDelaySeconds: 10, periodSeconds: 10}
+                resources:
+                  requests: {cpu: 100m, memory: 256Mi}
+                  limits: {memory: 768Mi}
+                volumeMounts:
+                  - {name: data, mountPath: /var/lib/gitea}
+                  - {name: config, mountPath: /etc/gitea}
+            volumes:
+              - {name: data, persistentVolumeClaim: {claimName: gitea-data}}
+              - {name: config, emptyDir: {}}
+
+- name: Wait for the git server
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: gitea
+    namespace: "{{ gitops_git_namespace }}"
+  register: _git_dep
+  until: ((_git_dep.resources | default([])) | map(attribute='status.readyReplicas', default=0) | first | default(0)) | int >= 1
+  retries: "{{ gitops_wait_retries }}"
+  delay: "{{ gitops_wait_delay }}"
+  failed_when: false
+
+- name: Find the git server pod
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ gitops_git_namespace }}"
+    label_selectors: [app=gitea]
+  register: _git_pod
+
+- name: Read the admin secret
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ gitops_git_secret }}"
+    namespace: "{{ gitops_git_namespace }}"
+  register: _git_secret
+  no_log: true
+
+- name: Create the admin user (an existing user is fine)
+  kubernetes.core.k8s_exec:
+    namespace: "{{ gitops_git_namespace }}"
+    pod: "{{ _git_pod.resources[0].metadata.name }}"
+    command: >-
+      gitea admin user create --admin --username {{ gitops_git_admin_user }}
+      --password {{ _git_secret.resources[0].data.password | b64decode }}
+      --email {{ gitops_git_admin_user }}@iis.local --must-change-password=false
+  register: _git_admin
+  failed_when: _git_admin.rc != 0 and 'already exists' not in (_git_admin.stderr | default('')) and 'already exists' not in (_git_admin.stdout | default(''))
+  no_log: true
+
+- name: Create the policy repository (an existing one is fine)
+  ansible.builtin.uri:
+    url: "https://{{ _git_route.resources[0].spec.host }}/api/v1/user/repos"
+    method: POST
+    url_username: "{{ gitops_git_admin_user }}"
+    url_password: "{{ _git_secret.resources[0].data.password | b64decode }}"
+    force_basic_auth: true
+    validate_certs: false
+    body_format: json
+    body: {name: "{{ gitops_git_repo }}", private: false, auto_init: true, default_branch: "{{ gitops_git_branch }}"}
+    status_code: [201, 409]
+  retries: 12
+  delay: 10
+  register: _git_repo
+  until: _git_repo.status in [201, 409]
+  no_log: true

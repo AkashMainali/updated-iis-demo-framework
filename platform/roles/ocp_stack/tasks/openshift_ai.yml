@@ -1,0 +1,80 @@
+---
+# The OpenShift AI stack. Profile ocp5 (default): cert-manager, OpenShift AI 3.x, DataScienceCluster v2, KServe Standard mode.
+# Profile upstream: ai-demo-stack-aws exactly (OpenShift AI 2.x, Serverless, Service Mesh, Knative Serving).
+- name: Read storage classes
+  kubernetes.core.k8s_info:
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+  register: _storage_classes
+
+- name: Require a default storage class
+  ansible.builtin.assert:
+    that: >-
+      _storage_classes.resources
+      | selectattr('metadata.annotations', 'defined')
+      | map(attribute='metadata.annotations') | map('dict2items') | flatten
+      | selectattr('key', 'equalto', 'storageclass.kubernetes.io/is-default-class')
+      | selectattr('value', 'equalto', 'true') | list | length > 0
+    fail_msg: "OpenShift AI needs a default storage class. Check: oc get storageclass"
+    quiet: true
+
+- name: Create the platform namespaces
+  ansible.builtin.include_tasks: namespaces.yml
+
+- name: Install the platform operators for the chosen stack profile
+  ansible.builtin.include_tasks: operator.yml
+  loop: "{{ stack_platform_operators }}"
+  loop_control:
+    loop_var: stack_op
+    label: "{{ stack_op.name }}"
+
+- name: Install the Red Hat OpenShift AI operator
+  ansible.builtin.include_tasks: operator.yml
+  vars:
+    stack_op: "{{ stack_rhoai_operator }}"
+
+# The operator's webhook can take a minute to come up, so retry.
+- name: Create the DataScienceCluster
+  kubernetes.core.k8s:
+    src: "{{ stack_dir }}/datasciencecluster.yaml"
+  register: _stack_dsc
+  until: _stack_dsc is succeeded
+  retries: 20
+  delay: 15
+
+- name: Create Knative Serving
+  when: stack_profile == 'upstream'
+  kubernetes.core.k8s:
+    src: "{{ stack_dir }}/knative-serving.yaml"
+  register: _stack_knative
+  until: _stack_knative is succeeded
+  retries: 30
+  delay: 20
+
+- name: Wait for OpenShift AI to be ready
+  kubernetes.core.k8s_info:
+    api_version: "{{ stack_dsc_api }}"
+    kind: DataScienceCluster
+    name: default-dsc
+  register: _dsc
+  until: >-
+    (_dsc.resources | length > 0) and
+    ((_dsc.resources[0].status.phase | default('')) == 'Ready')
+  retries: 90
+  delay: 20
+
+# OpenShift AI creates its own ServiceMeshControlPlane in istio-system; only the member roll is added here.
+- name: Add the application namespaces to the mesh
+  when: stack_profile == 'upstream'
+  kubernetes.core.k8s:
+    src: "{{ stack_dir }}/servicemesh-smcp.yaml"
+  register: _stack_smmr
+  until: _stack_smmr is succeeded
+  retries: 30
+  delay: 20
+
+- name: OpenShift AI and the platform stack are ready
+  ansible.builtin.debug:
+    msg:
+      - "Open https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
+      - "Sign in as {{ ocp_admin_user }}, then use the application launcher (grid icon) to open Red Hat OpenShift AI."

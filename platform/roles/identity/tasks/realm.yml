@@ -79,6 +79,26 @@
   loop_control:
     label: "{{ item.username }}"
 
+# Keycloak asks a person with no name or email to fill them in at first sign-in. Fill them so the demo goes straight in.
+- name: Complete the profile of each demo user
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/users/{{ _kcusers.results[idx].json[0].id }}"
+    method: PUT
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body:
+      firstName: "{{ item.username | capitalize }}"
+      lastName: Demo
+      email: "{{ item.username }}@iis-demo.example"
+      emailVerified: true
+      requiredActions: []
+    status_code: [204]
+    validate_certs: "{{ identity_validate_certs }}"
+  loop: "{{ identity_demo_users }}"
+  loop_control:
+    index_var: idx
+    label: "{{ item.username }}"
+
 - name: Look up each realm role
   ansible.builtin.uri:
     url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/roles/{{ item.role }}"

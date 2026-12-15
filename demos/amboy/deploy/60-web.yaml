@@ -1,0 +1,39 @@
+# The browser-facing React app (nginx). It proxies /api/* to the services above through the nginx config in the
+# ConfigMap amboy-web-nginx, which the platform builds from upstream/amboy-baremetal/web/nginx/default.conf.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: amboy-web
+  labels: {app: amboy-web}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: amboy-web}}
+  template:
+    metadata: {labels: {app: amboy-web}}
+    spec:
+      serviceAccountName: amboy
+      containers:
+        - name: web
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy-web:latest
+          imagePullPolicy: Always
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - {name: nginx, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+      volumes:
+        - name: nginx
+          configMap: {name: amboy-web-nginx}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-web
+spec:
+  selector: {app: amboy-web}
+  ports: [{port: 8080, targetPort: 8080}]

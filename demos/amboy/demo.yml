@@ -12,9 +12,9 @@ app:
   display_name: Amboy NPI-safe report comparison
   enabled: true
   hostname_prefix: amboy
-  image: ""          # not built by ./iis up yet: Amboy is several services (see the open items in the README)
+  image: ""          # Amboy is several services; they are built and run from the deploy block below
   port: 8080
-  roles: [user, reviewer]   # reviewer is the role that may reveal a masked value (upstream role: npi-reveal)
+  roles: [user, reviewer, auditor]   # reviewer may reveal a masked value (upstream npi-reveal); auditor sees the governance page
   data_classes: [public, tokenized]
   reads_from: approved_catalog
   depends_on: []
@@ -24,6 +24,54 @@ app:
   env:
     # Amboy's model endpoint, pointed at the platform's user gateway instead of Portkey. No key is set.
     AMBOY_PORTKEY_BASE_URL: http://user-gateway.iis-gateway.svc:8080/v1
+  # How ./iis up builds and runs a demo made of several services. Paths are relative to this demo's folder.
+  deploy:
+    builds:                       # images built on the cluster (iis-build), one per entry
+      - {name: amboy, context: upstream/amboy-baremetal, dockerfile: build/Dockerfile}
+      - name: amboy-web
+        context: upstream/amboy-baremetal/web
+        args: {VITE_OIDC_ISSUER: "@issuer@", VITE_OIDC_CLIENT_ID: amboy}   # sign in through the platform's Keycloak
+    secret:                       # created once in the app namespace; "random" means generated, never printed
+      name: amboy-creds
+      entries: {pg: random, s3-user: amboy, s3-pass: random, vault-root: random}
+    configmaps:
+      - name: amboy-schema-sql
+        key: 01-schema.sql
+        file: upstream/amboy-baremetal/gitops/manifests/sql/01-schema.sql
+      - name: amboy-web-nginx    # upstream's nginx config names the upstream namespace; here the services are local
+        key: default.conf
+        file: upstream/amboy-baremetal/web/nginx/default.conf
+        replace: [{from: ".iis-ai-ai.svc.cluster.local", to: ""}]
+    overlay: deploy               # kustomize folder applied into the app namespace
+    route: {service: amboy-web, port: 8080, timeout: 300s}
+    wait_for: [statefulset/amboy-postgres, deployment/amboy-minio, deployment/amboy-vault, deployment/amboy-presidio-analyzer, deployment/amboy-presidio-anonymizer, deployment/amboy-pii-model-predictor, deployment/amboy-deid-gateway, deployment/amboy-metrics-engine, deployment/amboy-compare-agent, deployment/amboy-web]
+  # Pipelines and the governance dashboard run in their own namespace, iis-app-amboy-ci, outside the app's locked-down
+  # network rules (see docs/OPERATIONS.md and roles/app_onboard/tasks/ci_one.yml).
+  ci:
+    operators:
+      - {package: openshift-pipelines-operator-rh, namespace: openshift-pipelines-operator, wait_for_crd: pipelines.tekton.dev}
+    overlay: ci
+    secrets:
+      - name: grafana-creds
+        copy_from: {secret: amboy-creds, map: {PG_PASSWORD: pg}}   # new key: key in the app's secret
+        random: [admin-password]
+      - name: dsp-s3-creds
+        values: {accesskey: dsp}
+        random: [secretkey]
+      - name: amboy-train-env       # where the training pipeline's task pods find Amboy's database, store and model
+        values:
+          AMBOY_PG_HOST: amboy-postgres.iis-app-amboy.svc
+          AMBOY_PG_DB: amboy
+          AMBOY_PG_USER: amboy
+          AMBOY_S3_ENDPOINT: http://amboy-minio.iis-app-amboy.svc:9000
+          AMBOY_PII_MODEL_URL: http://amboy-pii-model.iis-app-amboy.svc:8080
+          AMBOY_ISVC_NAMESPACE: iis-app-amboy
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        copy_from: {secret: amboy-creds, map: {AMBOY_PG_PASSWORD: pg, AMBOY_S3_ACCESS_KEY: s3-user, AMBOY_S3_SECRET_KEY: s3-pass}}
+    wait_for: [deployment/amboy-grafana, deployment/dsp-minio]
+    wait_for_resources: ["dspa/amboy-dsp"]    # waits for condition Ready
+    wait_for_jobs: true
   features:
     - name: sensitive_document_intake
       enabled: true

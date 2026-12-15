@@ -1,0 +1,59 @@
+apiVersion: v1
+baseDomain: {{ base_domain }}
+metadata:
+  name: {{ cluster_name }}
+# topology compact: no workers, so the three control-plane nodes also run the workloads. standard: three control-plane nodes and two workers.
+compute:
+  - name: worker
+    architecture: amd64
+    hyperthreading: Enabled
+    replicas: {{ worker_count }}
+    platform:
+      aws:
+        type: {{ worker_instance_type }}
+        rootVolume:
+          size: {{ node_root_volume_gb }}
+          type: gp3
+          iops: 3000
+        zones:
+{% for z in availability_zones %}
+          - {{ z }}
+{% endfor %}
+controlPlane:
+  name: master
+  architecture: amd64
+  hyperthreading: Enabled
+  replicas: {{ master_count }}
+  platform:
+    aws:
+      type: {{ master_instance_type }}
+      rootVolume:
+        size: {{ node_root_volume_gb }}
+        type: gp3
+        iops: 3000
+      zones:
+{% for z in availability_zones %}
+        - {{ z }}
+{% endfor %}
+networking:
+  networkType: OVNKubernetes
+  clusterNetwork:
+    - cidr: 10.128.0.0/14
+      hostPrefix: 23
+  machineNetwork:
+    - cidr: 10.0.0.0/16
+  serviceNetwork:
+    - 172.30.0.0/16
+platform:
+  aws:
+    region: {{ aws_region }}
+    userTags:
+{% for key, value in aws_tags.items() %}
+      {{ key }}: {{ value | to_json }}
+{% endfor %}
+credentialsMode: Mint
+publish: External
+fips: false
+pullSecret: '{{ lookup("ansible.builtin.file", pull_secret_file) | from_json | to_json }}'
+sshKey: |
+  {{ (_ssh_pub.content | b64decode) | trim }}

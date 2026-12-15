@@ -1,0 +1,80 @@
+# Grafana with the Amboy governance dashboard, reading the audit log straight from Amboy's Postgres (read through the
+# same database user the app uses; demo only). Sign in as admin: the password is in secret grafana-creds, key
+# admin-password, in this namespace.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: amboy-grafana-provisioning, namespace: iis-app-amboy-ci}
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Amboy Postgres
+        uid: amboy-pg
+        type: postgres
+        access: proxy
+        url: amboy-postgres.iis-app-amboy.svc:5432
+        user: amboy
+        isDefault: true
+        jsonData: {database: amboy, sslmode: disable, postgresVersion: 1600}
+        secureJsonData: {password: "$__env{PG_PASSWORD}"}
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: amboy
+        type: file
+        allowUiUpdates: false
+        options: {path: /etc/grafana/dashboards}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: amboy-grafana, namespace: iis-app-amboy-ci}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: amboy-grafana}}
+  template:
+    metadata: {labels: {app: amboy-grafana}}
+    spec:
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana-oss:11.4.0
+          ports: [{containerPort: 3000, name: http}]
+          env:
+            - {name: GF_SECURITY_ADMIN_USER, value: admin}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: grafana-creds, key: admin-password}}
+            - name: PG_PASSWORD
+              valueFrom: {secretKeyRef: {name: grafana-creds, key: PG_PASSWORD}}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /etc/grafana/dashboards/dashboard.json}
+          readinessProbe: {httpGet: {path: /api/health, port: 3000}, initialDelaySeconds: 10, periodSeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasource.yaml, subPath: datasource.yaml}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml}
+            - {name: dashboards, mountPath: /etc/grafana/dashboards}
+      volumes:
+        - {name: data, emptyDir: {}}
+        - {name: provisioning, configMap: {name: amboy-grafana-provisioning}}
+        - {name: dashboards, configMap: {name: amboy-grafana-dashboards}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: amboy-grafana, namespace: iis-app-amboy-ci}
+spec:
+  selector: {app: amboy-grafana}
+  ports: [{name: http, port: 3000, targetPort: 3000}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: {name: amboy-grafana, namespace: iis-app-amboy-ci}
+spec:
+  to: {kind: Service, name: amboy-grafana}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

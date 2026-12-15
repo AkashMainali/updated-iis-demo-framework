@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usage</title>
+<link rel="stylesheet" href="/static/shared.css">
+</head>
+<body>
+<header class="top"><div class="bar">
+  <div class="brand"><b>IIS</b><span>Usage</span></div>
+  <span class="sub">How much the platform is used, and by whom</span>
+  <div class="me" id="me" hidden><span id="who"></span><span class="role" hidden>HR</span><button class="ghost" id="out">Sign out</button></div>
+</div></header>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/shared.js"></script>
+<script>
+"use strict";
+const { $, esc, api, num, secs, toast, chart } = IIS;
+let days = 7;
+
+function table(head, rows, bars) {
+  if (!rows.length) return '<div class="empty"><p>Nothing recorded in this period.</p></div>';
+  const max = Math.max(...rows.map((r) => r[1]), 1);
+  return "<table><tr>" + head.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + (bars ? "<th></th>" : "") + "</tr>" +
+    rows.map((r) => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + (i ? c : esc(c)) + "</td>").join("") +
+      (bars ? '<td style="width:22%"><div class="meter"><i style="width:' + (r[1] / max * 100) + '%"></i></div></td>' : "") + "</tr>").join("") + "</table>";
+}
+
+async function draw(main) {
+  const u = await api("/api/usage?days=" + days);
+  const byDay = u.by_day.map((d) => ({ day: d.day, requests: d.requests }));
+  main.innerHTML = '<div class="pagehead"><div><h1>Usage</h1><p>Counts of requests and tokens by person or app. This screen holds no prompts, answers or reasons for a refusal.</p></div>' +
+    '<div class="filters"><select id="days" aria-label="Period"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div></div>' +
+    '<div class="tiles">' +
+    '<div class="tile"><div class="k">Requests</div><div class="v">' + num(u.requests) + '</div><div class="n">in this period</div></div>' +
+    '<div class="tile"><div class="k">Tokens used</div><div class="v">' + num(u.tokens) + '</div><div class="n">model usage across all callers</div></div>' +
+    '<div class="tile"><div class="k">People and apps</div><div class="v">' + num(u.active_callers) + '</div><div class="n">with activity</div></div>' +
+    '<div class="tile"><div class="k">Typical response time</div><div class="v">' + secs(u.avg_latency_ms) + '</div><div class="n">average per request</div></div></div>' +
+    '<div class="panel"><div class="ph"><h2>Requests by day</h2></div><div class="pb">' + chart(byDay, [["requests", "#1E2761", "Requests"]]) + "</div></div>" +
+    '<div class="grid2"><div class="panel"><div class="ph"><h2>Usage by person or app</h2></div><div class="pb scroll">' +
+    table(["Name", "Requests", "Tokens", "Response time"], u.callers.map((c) => [c.caller, c.requests, num(c.tokens), secs(c.avg_latency_ms)]), true) + "</div></div><div>" +
+    '<div class="panel"><div class="ph"><h2>By role</h2></div><div class="pb">' + table(["Role", "Requests", "Tokens"], u.roles.map((r) => [r.role, r.requests, num(r.tokens)]), false) + "</div></div>" +
+    '<div class="panel" style="margin-top:16px"><div class="ph"><h2>By destination</h2></div><div class="pb">' + table(["Destination", "Requests", "Tokens"], u.destinations.map((r) => [r.destination, r.requests, num(r.tokens)]), false) + "</div></div></div></div>";
+  $("#days").value = String(days);
+  $("#days").onchange = (e) => { days = +e.target.value; draw(main).catch((x) => toast(x.message)); };
+}
+
+IIS.boot({ title: "Usage", tagline: "How much the platform is used, and by whom.", who: "HR and auditors", render: draw });
+</script>
+</body>
+</html>

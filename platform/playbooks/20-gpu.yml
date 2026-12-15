@@ -4,6 +4,9 @@
   gather_facts: false
   environment:
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
-  roles:
-    - role: gpu_stack
+  tasks:
+    - name: Install the GPU operators
+      ansible.builtin.include_role:
+        name: ocp_stack
+        tasks_from: gpu.yml
       when: gpu_enabled | bool

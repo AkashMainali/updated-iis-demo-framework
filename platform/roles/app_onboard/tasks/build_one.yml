@@ -1,0 +1,54 @@
+---
+# Build one image on the cluster. Needs: b (name, context, optional dockerfile, optional args), a (the app).
+# A build arg value may contain @issuer@, which becomes the sign-in issuer URL (https://<identity host>/realms/<realm>).
+- name: "Start the build arguments for {{ b.name }}"
+  ansible.builtin.set_fact:
+    _build_args: []
+
+- name: "Work out the build arguments for {{ b.name }}"
+  ansible.builtin.set_fact:
+    _build_args: >-
+      {{ _build_args + [{'name': item.key, 'value': item.value | string
+      | replace('@issuer@', 'https://' ~ identity_hostname ~ '/realms/' ~ identity_realm)}] }}
+  loop: "{{ b.args | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: "Create the image stream and build config: {{ b.name }}"
+  kubernetes.core.k8s:
+    definition:
+      - apiVersion: image.openshift.io/v1
+        kind: ImageStream
+        metadata: {name: "{{ b.name }}", namespace: "{{ build_namespace }}"}
+      - apiVersion: build.openshift.io/v1
+        kind: BuildConfig
+        metadata: {name: "{{ b.name }}", namespace: "{{ build_namespace }}"}
+        spec:
+          source: {type: Binary}
+          strategy:
+            type: Docker
+            dockerStrategy: >-
+              {{ ({'dockerfilePath': b.dockerfile} if b.dockerfile | default('') | length > 0 else {})
+              | combine({'buildArgs': _build_args} if _build_args | length > 0 else {}) }}
+          output:
+            to: {kind: ImageStreamTag, name: "{{ b.name }}:latest"}
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 6Gi}
+
+- name: "Upload the source and build, waiting for the result: {{ b.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - start-build
+      - "{{ b.name }}"
+      - "--from-dir={{ demos_dir }}/{{ a.name }}/{{ b.context }}"
+      - "--namespace={{ build_namespace }}"
+      - --follow
+      - --wait
+  register: _build_one
+  changed_when: true
+
+- name: "Show the end of the build log: {{ b.name }}"
+  ansible.builtin.debug:
+    msg: "{{ _build_one.stdout_lines[-3:] }}"

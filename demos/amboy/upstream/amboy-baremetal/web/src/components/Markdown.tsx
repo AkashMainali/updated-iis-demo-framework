@@ -14,7 +14,14 @@ function deltaClass(s: string) {
 }
 
 export function Markdown({ text }: { text: string }) {
-  const clean = text.replace(CITE, "");
+  // Models often group markers as "([chunk:a], [chunk:b])"; after stripping, tidy the leftover "(, ,)".
+  const clean = text
+    .replace(CITE, "")
+    .replace(/\s*\(\s*[,;\s]*\)/g, "")
+    .replace(/\(\s*[,;]\s*/g, "(")
+    .replace(/\s*[,;]\s*\)/g, ")")
+    .replace(/(\s*,){2,}/g, ",")
+    .replace(/\s*,\s*([.;:!?])/g, "$1");
   return (
     <div className="space-y-1">
       <ReactMarkdown

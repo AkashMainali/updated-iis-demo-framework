@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ALL_ROLES, DEV_MODE, useAuth } from "../store/auth";
+import { ALL_ROLES, DEV_MODE, useAuth, userManager } from "../store/auth";
 import type { Role } from "../lib/types";
 import { Logo, IISAttribution } from "../components/Logo";
 
 // S1 — sign in. DEV_MODE shows a role picker (maps to X-Amboy-Roles); with OIDC
 // configured this would redirect to Keycloak.
 export function SignIn() {
-  const { signIn } = useAuth();
+  const { signIn, denied } = useAuth();
   const nav = useNavigate();
   const [roles, setRoles] = useState<Role[]>(["npi-analyst", "npi-user"]);
+  const [err, setErr] = useState("");
 
   function toggle(r: Role) {
     setRoles((cur) => cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]);
@@ -35,8 +36,8 @@ export function SignIn() {
           {DEV_MODE ? (
             <>
               <p className="text-[13px] text-slate">
-                Demo sign-in — choose the roles to act with. (Keycloak OIDC is wired but
-                its realm isn’t provisioned on this cluster, so the app runs in dev mode.)
+                Choose the roles to try. In a deployment with enterprise sign-in, your
+                role comes from your company account instead.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {ALL_ROLES.map((r) => (
@@ -48,13 +49,32 @@ export function SignIn() {
               </div>
             </>
           ) : (
-            <p className="text-[13px] text-slate">Redirecting to Keycloak…</p>
+            <>
+              <p className="text-[13px] text-slate">
+                Sign in with your IIS account. Your role decides what you can do in this app.
+              </p>
+              {denied && (
+                <p className="text-[13px] rounded border border-line bg-paper px-3 py-2 text-navy" role="alert">
+                  {denied} Sign out and use another account.
+                </p>
+              )}
+            </>
           )}
+          {err && <p className="text-[13px] rounded border border-line bg-paper px-3 py-2 text-navy" role="alert">{err}</p>}
           <button
-            onClick={() => { signIn(roles); nav("/"); }}
-            disabled={!roles.length}
+            onClick={() => {
+              if (userManager) {
+                setErr("");
+                userManager.signinRedirect().catch((e: unknown) => setErr(
+                  "Could not reach the sign-in server (" + (e instanceof Error ? e.message : String(e)) + "). "
+                  + "If your browser warned about the certificate, open the Keycloak address once in this browser, accept it, then try again."));
+                return;
+              }
+              signIn(roles); nav("/");
+            }}
+            disabled={DEV_MODE && !roles.length}
             className="w-full rounded-full bg-gold text-navy font-bold py-2 disabled:opacity-50">
-            Sign in
+            {DEV_MODE ? "Sign in" : denied ? "Sign in as someone else" : "Sign in with Keycloak"}
           </button>
           <div className="pt-1 text-center"><IISAttribution /></div>
         </div>

@@ -1,0 +1,21 @@
+# Amboy on the framework's cluster: every workload in one namespace (iis-app-amboy), applied with oc apply -k.
+# The platform creates the namespace, network rules, the Secret amboy-creds and the ConfigMaps amboy-schema-sql and
+# amboy-web-nginx first (roles/app_onboard/tasks/overlay.yml), because they hold values that are not kept in git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: iis-app-amboy
+labels:
+  - pairs: {app.kubernetes.io/part-of: amboy, demo: amboy}
+    includeSelectors: false
+resources:
+  - 00-serviceaccount.yaml
+  - 10-postgres.yaml
+  - 11-minio.yaml
+  - 12-vault.yaml
+  - 20-presidio.yaml
+  - 30-pii-model.yaml
+  - 31-deid-gateway.yaml
+  - 40-metrics-engine.yaml
+  - 50-compare-agent.yaml
+  - 60-web.yaml
+  - 70-seed.yaml

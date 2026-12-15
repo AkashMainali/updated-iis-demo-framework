@@ -1,0 +1,21 @@
+# OpenShift AI Data Science Pipelines server (Kubeflow Pipelines v2) for the NPI-tagger training pipeline. The OpenShift AI
+# operator turns this into the API server, its route and a MariaDB. Runs are stored in the bucket of dsp-minio.
+# The project then shows under OpenShift AI, Data Science Pipelines.
+apiVersion: datasciencepipelinesapplications.opendatahub.io/v1
+kind: DataSciencePipelinesApplication
+metadata: {name: amboy-dsp, namespace: iis-app-amboy-ci}
+spec:
+  dspVersion: v2
+  apiServer:
+    enableSamplePipeline: false
+  objectStorage:
+    externalStorage:
+      host: dsp-minio.iis-app-amboy-ci.svc
+      port: "9000"
+      scheme: http
+      bucket: amboy-pipelines
+      region: us-east-1
+      s3CredentialsSecret:
+        secretName: dsp-s3-creds
+        accessKey: accesskey
+        secretKey: secretkey

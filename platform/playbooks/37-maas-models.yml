@@ -1,0 +1,14 @@
+---
+# Stage 2b of Models-as-a-Service: register Anthropic as an external model, grant the user gateway's service account
+# access with a token limit, mint its MaaS key, and send one test request through MaaS. Run after 36-maas-gateway.yml.
+# It does not change the user gateway: that switch is a separate, reversible step once this test passes.
+- name: Put the Anthropic model behind Models-as-a-Service
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Register the model, access and quota
+      ansible.builtin.include_role:
+        name: maas
+        tasks_from: models.yml

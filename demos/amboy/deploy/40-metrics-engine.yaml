@@ -1,0 +1,44 @@
+# The deterministic comparison engine: all numbers are computed here, never by the model.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: amboy-metrics-engine
+  labels: {app: amboy-metrics-engine}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: amboy-metrics-engine}}
+  template:
+    metadata: {labels: {app: amboy-metrics-engine}}
+    spec:
+      serviceAccountName: amboy
+      containers:
+        - name: metrics-engine
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+          imagePullPolicy: Always
+          env:
+            - {name: AMBOY_ROLE, value: "metrics_engine"}
+            - {name: PORT, value: "8080"}
+            # No internet from this namespace: use the models baked into the image and skip the update check.
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: TRANSFORMERS_OFFLINE, value: "1"}
+            - {name: AMBOY_PG_HOST, value: "amboy-postgres"}
+            - {name: AMBOY_PG_DB, value: "amboy"}
+            - {name: AMBOY_PG_USER, value: "amboy"}
+            - name: AMBOY_PG_PASSWORD
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: pg}}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-metrics-engine
+spec:
+  selector: {app: amboy-metrics-engine}
+  ports: [{port: 8080, targetPort: 8080}]

@@ -1,0 +1,15 @@
+---
+# How long to wait, and what counts as settled. The defaults wait up to about 35 minutes, which covers the API server
+# rolling out a new revision after a restart.
+ocp_node_certs_api_retries: 60            # how many times to ask the API whether it is back
+ocp_node_certs_api_delay: 15              # seconds between those asks
+ocp_node_certs_rounds: 80                 # how many check rounds before giving up
+ocp_node_certs_pause: 20                  # seconds between rounds
+# After approving anything, wait for this many clean rounds in a row. The second kind of request (the serving
+# certificate) only appears after the first kind is approved, so one clean round straight after an approval is not proof.
+ocp_node_certs_quiet_rounds_after_approval: 3
+# The only signers and the only requester this role will ever approve for. Anything else is reported and left alone.
+ocp_node_certs_signers:
+  - kubernetes.io/kube-apiserver-client-kubelet
+  - kubernetes.io/kubelet-serving
+ocp_node_certs_bootstrapper: system:serviceaccount:openshift-machine-config-operator:node-bootstrapper

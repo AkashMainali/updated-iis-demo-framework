@@ -6,6 +6,10 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --no-audit --no-fund
 COPY . .
+# IIS patch: sign-in through Keycloak is chosen at build time (empty means the demo role picker).
+ARG VITE_OIDC_ISSUER=""
+ARG VITE_OIDC_CLIENT_ID="amboy"
+ENV VITE_OIDC_ISSUER=$VITE_OIDC_ISSUER VITE_OIDC_CLIENT_ID=$VITE_OIDC_CLIENT_ID
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine

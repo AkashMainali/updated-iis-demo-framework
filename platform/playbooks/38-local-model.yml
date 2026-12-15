@@ -1,0 +1,40 @@
+---
+# The model that runs inside OpenShift AI, on CPU. Run after 37-maas-models.yml (it reuses the MaaS gateway and the
+# user gateway's identity). Then turn it on at the user gateway with:  50-services.yml
+# The first run downloads the model, so allow 10 to 20 minutes. It is safe to run again.
+#
+# PARKED: on the three-node compact cluster the model shares nodes with the control plane. A first attempt with a 2B model
+# took a control-plane node out (NotReady, etcd degraded for several minutes). It is off in policy/routing.yml
+# (local-model enabled: false). To take it off the cluster:   -e local_model_state=absent
+# To bring it back: add worker capacity first (or use the GPU path, 39-gpu-model.yml), set enabled: true in
+# policy/routing.yml, then run 40-policy.yml, restart the router, and run this playbook.
+- name: Serve a small model inside OpenShift AI and put it in MaaS
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Remove the local model and its MaaS entries
+      when: (local_model_state | default('present')) == 'absent'
+      block:
+        - name: Delete the MaaS access, limit and catalog entry, then the model itself
+          kubernetes.core.k8s:
+            state: absent
+            api_version: "{{ item.api }}"
+            kind: "{{ item.kind }}"
+            name: "{{ item.name }}"
+            namespace: "{{ item.ns }}"
+          loop:
+            - {api: maas.opendatahub.io/v1alpha1, kind: MaaSSubscription, name: "{{ local_model_name }}-subscription", ns: models-as-a-service}
+            - {api: maas.opendatahub.io/v1alpha1, kind: MaaSAuthPolicy, name: "{{ local_model_name }}-access", ns: models-as-a-service}
+            - {api: maas.opendatahub.io/v1alpha1, kind: MaaSModelRef, name: "{{ local_model_name }}", ns: "{{ maas_model_namespace }}"}
+            - {api: serving.kserve.io/v1alpha2, kind: LLMInferenceService, name: "{{ local_model_name }}", ns: "{{ maas_model_namespace }}"}
+        - name: Say the model is gone
+          ansible.builtin.debug:
+            msg: "{{ local_model_name }} removed from the cluster. Its MaaS key secret stays (harmless) and Claude through MaaS is unaffected."
+
+    - name: Serve and register the local model
+      ansible.builtin.include_role:
+        name: maas
+        tasks_from: local_model.yml
+      when: (local_model_state | default('present')) != 'absent'

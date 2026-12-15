@@ -1,0 +1,39 @@
+---
+# OpenShift AI 3.x on OpenShift 5 uses DataScienceCluster v2 (the same version the ocp_stack role creates).
+maas_dsc_api: datasciencecluster.opendatahub.io/v2
+# Anthropic accepts the OpenAI chat format on its compatibility endpoint, which is what the user gateway already uses.
+maas_api_format: openai-chat
+maas_provider_path: /v1/chat/completions
+# One service account stands for the user gateway. MaaS limits the platform as a whole; per-person limits stay in the gateway.
+maas_client_user: "system:serviceaccount:iis-gateway:iis-maas-client"
+maas_token_limit: 200000
+maas_token_window: 1h
+# maas_host, maas_model_name and maas_model_namespace are in inventory/group_vars/all/platform.yml: the user gateway needs them too.
+
+# The on-cluster model (choose cpu or gpu with local_model_mode in inventory/group_vars/all/platform.yml).
+# CPU sizing is deliberately small. The three nodes are also the control plane, so a model pod that is allowed to use all of a
+# node's memory can make that node NotReady (this happened with Granite 2B at a 20Gi limit). The memory limit below is a hard
+# cap: if the model outgrows it, the pod is killed and restarted, not the node. Raise these only after checking the nodes.
+local_model_cpu_request: "1"
+local_model_cpu_limit: "3"
+local_model_memory_request: 5Gi
+local_model_memory_limit: 8Gi
+# GPU: one NVIDIA GPU on the g4dn.xlarge pool (a T4 with 16 GB of video memory, 4 vCPUs and 16 GB of node memory).
+# With a dedicated CPU worker (cpu_model_node_enabled) the model has a whole 8 vCPU / 32 GB node to itself, so it can be the
+# larger Granite 2B that Red Hat lists as validated for CPU serving.
+local_model_node_cpu_request: "4"
+local_model_node_cpu_limit: "7"
+local_model_node_memory_request: 14Gi
+local_model_node_memory_limit: 26Gi
+local_model_node_kvcache: 6
+local_model_node_source: ibm-granite/granite-3.2-2b-instruct
+# CPU image and settings (Red Hat AI Inference 3.5 CPU build, the image the tokenizer helper in this release already pins).
+local_model_cpu_image: registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:a30f7af1c833e1f1342c37694e5e3c25be901a1d36d6b2e74cb21a8e523a1277
+local_model_cpu_kvcache: 2          # GiB of CPU memory for the attention cache (VLLM_CPU_KVCACHE_SPACE)
+local_model_cpu_args: "--max-model-len 4096"
+local_model_gpu_cpu_request: "2"
+local_model_gpu_cpu_limit: "3"
+local_model_gpu_memory_request: 8Gi
+local_model_gpu_memory_limit: 12Gi
+# MaaS token limit per hour for the local model (it costs nothing per token, so this only protects the hardware).
+local_model_token_limit: 1000000

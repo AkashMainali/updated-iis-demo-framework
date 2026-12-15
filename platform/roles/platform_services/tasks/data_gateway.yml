@@ -1,0 +1,111 @@
+---
+# What intake-agent, review-queue and approved-catalog need around them: a screening key, Presidio, a way to tell which
+# app is calling, and a sign-in client for the reviewer screen. The database (data-db) comes from platform_core.
+- name: Generate the screening key once, and keep it
+  ansible.builtin.copy:
+    dest: "{{ secrets_dir }}/data-token.key"
+    content: "{{ lookup('ansible.builtin.password', '/dev/null length=48 chars=ascii_letters,digits') }}"
+    mode: "0600"
+    force: false
+  no_log: true
+
+- name: Give the data services their screening key
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: iis-data-token-key, namespace: iis-data}
+      type: Opaque
+      stringData:
+        key: "{{ lookup('ansible.builtin.file', secrets_dir ~ '/data-token.key') }}"
+  no_log: true
+
+- name: Let the data services find which app is calling
+  kubernetes.core.k8s:
+    definition:
+      - apiVersion: v1
+        kind: ServiceAccount
+        metadata: {name: data-gateway, namespace: iis-data}
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata: {name: iis-user-gateway-caller-lookup}
+        rules: [{apiGroups: [""], resources: [pods], verbs: [get, list]}]
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata: {name: iis-data-gateway-caller-lookup}
+        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: iis-user-gateway-caller-lookup}
+        subjects: [{kind: ServiceAccount, name: data-gateway, namespace: iis-data}]
+
+- name: Run Presidio, the screening step's first detector
+  kubernetes.core.k8s:
+    definition:
+      - apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: presidio-analyzer
+          namespace: iis-data
+          labels: {app: presidio-analyzer, app.kubernetes.io/part-of: iis-ai-demo-framework}
+        spec:
+          replicas: 1
+          selector: {matchLabels: {app: presidio-analyzer}}
+          template:
+            metadata: {labels: {app: presidio-analyzer}}
+            spec:
+              containers:
+                - name: analyzer
+                  image: mcr.microsoft.com/presidio-analyzer:latest
+                  ports: [{containerPort: 3000}]
+                  readinessProbe: {httpGet: {path: /health, port: 3000}, initialDelaySeconds: 20, periodSeconds: 10}
+                  resources:
+                    requests: {cpu: 250m, memory: 700Mi}   # loads a language model
+                    limits: {cpu: "1", memory: 2Gi}
+      - apiVersion: v1
+        kind: Service
+        metadata: {name: presidio-analyzer, namespace: iis-data}
+        spec:
+          selector: {app: presidio-analyzer}
+          ports: [{port: 3000, targetPort: 3000}]
+
+- name: Get a sign-in token for the identity provider's admin API
+  ansible.builtin.include_role:
+    name: app_onboard
+    tasks_from: token.yml
+
+- name: Create the sign-in client for the reviewer screen
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body:
+      clientId: "{{ data_ui_client }}"
+      name: Review queue
+      publicClient: true
+      standardFlowEnabled: true
+      redirectUris: ["https://review.{{ apps_domain }}/*"]
+      webOrigins: ["https://review.{{ apps_domain }}"]
+      attributes: {post.logout.redirect.uris: "+", pkce.code.challenge.method: S256}
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+
+- name: Find the reviewer screen's sign-in client
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients?clientId={{ data_ui_client }}"
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _ui_client
+
+# The create step leaves an existing client as it is, so bring its settings up to date.
+- name: Keep the reviewer screen's sign-in client current
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients/{{ _ui_client.json[0].id }}"
+    method: PUT
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body: >-
+      {{ _ui_client.json[0] | combine({
+      'redirectUris': ['https://review.' ~ apps_domain ~ '/*'],
+      'webOrigins': ['https://review.' ~ apps_domain],
+      'attributes': _ui_client.json[0].attributes | combine({'post.logout.redirect.uris': '+', 'pkce.code.challenge.method': 'S256'})}) }}
+    status_code: [204]
+    validate_certs: "{{ identity_validate_certs }}"

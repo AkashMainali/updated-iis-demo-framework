@@ -6,13 +6,62 @@
     name: policy
     tasks_from: load.yml
 
+- name: Look for the provider key file
+  ansible.builtin.stat:
+    path: "{{ provider_key_file }}"
+  register: _provider_key
+
+- name: Keep the provider key where only the gateway can read it
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: iis-provider-keys, namespace: iis-gateway}
+      type: Opaque
+      stringData:
+        key: "{{ lookup('ansible.builtin.file', provider_key_file) | trim }}"
+  no_log: true
+  when: _provider_key.stat.exists and inference_route != 'maas'
+
+# With MaaS the gateway no longer holds the Anthropic key: only MaaS does. Switching back to direct puts it back.
+- name: Remove the provider key from the gateway when MaaS holds it
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    name: iis-provider-keys
+    namespace: iis-gateway
+    state: absent
+  when: inference_route == 'maas'
+
+- name: Warn when there is no provider key
+  ansible.builtin.debug:
+    msg: "No provider key at {{ provider_key_file }}: the gateway will refuse model calls until you add it and run this playbook again."
+  when: not _provider_key.stat.exists and inference_route != 'maas'
+
+- name: Give the services access to the evidence database
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: iis-evidence-db, namespace: "{{ item }}"}
+      type: Opaque
+      stringData:
+        host: "evidence-db.iis-evidence.svc"
+        username: evidence
+        password: "{{ lookup('ansible.builtin.file', secrets_dir ~ '/evidence-db.password') }}"
+  loop: [iis-gateway, iis-data, iis-evidence]
+  no_log: true
+
 - name: Work out which services have an image
   ansible.builtin.set_fact:
     _imaged: "{{ service_images | dict2items | rejectattr('value', 'equalto', '') | map(attribute='key') | list }}"
 
+# Every policy ConfigMap stores its file under the key policy.yml, so each is mounted under its own file name.
 - name: Build the list of policy ConfigMaps every service mounts
   ansible.builtin.set_fact:
-    _policy_sources: "{{ _policy_sources | default([]) + [{'configMap': {'name': 'iis-policy-' ~ (item | regex_replace('[.]yml$', ''))}}] }}"
+    _policy_sources: >-
+      {{ _policy_sources | default([]) + [{'configMap': {'name': 'iis-policy-' ~ (item | regex_replace('[.]yml$', '')),
+      'items': [{'key': 'policy.yml', 'path': item}]}}] }}
   loop: "{{ policy_files }}"
 
 - name: Split the services into deployed and skipped
@@ -26,6 +75,18 @@
   loop: "{{ _svc_skip }}"
   loop_control:
     label: "{{ item.name }}"
+
+- name: Set up what the data services need around them
+  ansible.builtin.include_tasks: data_gateway.yml
+  when: _svc_deploy | map(attribute='name') | intersect(['intake-agent', 'review-queue', 'approved-catalog']) | length > 0
+
+- name: Set up the sign-in for the audit and HR screens
+  ansible.builtin.include_tasks: evidence.yml
+  when: _svc_deploy | map(attribute='name') | intersect(['audit-dashboard', 'hr-dashboard']) | length > 0
+
+- name: Set up NeMo Guardrails for the guardrails service
+  ansible.builtin.include_tasks: nemo.yml
+  when: "'guardrails' in (_svc_deploy | map(attribute='name'))"
 
 - name: Deploy each service that has an image
   ansible.builtin.include_tasks: service.yml

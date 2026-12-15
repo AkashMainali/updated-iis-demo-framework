@@ -1,0 +1,43 @@
+---
+# The white paper's maturity rules, checked offline against components.yml.
+- name: Read the component register
+  ansible.builtin.include_vars:
+    file: "{{ project_dir }}/components.yml"
+    name: _reg
+
+- name: Every component is classified before it is drawn
+  ansible.builtin.assert:
+    that:
+      - item.status in ['supported', 'owned', 'preview', 'community']
+      - item.critical_path is defined
+    fail_msg: "{{ item.name }} needs status (supported, owned, preview or community) and critical_path in components.yml."
+    quiet: true
+  loop: "{{ _reg.components }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Nothing unsupported sits in a critical path
+  ansible.builtin.assert:
+    that: not (item.critical_path | bool) or item.status in ['supported', 'owned']
+    fail_msg: "{{ item.name }} is {{ item.status }} but marked critical_path: true. Only supported or owned components may be."
+    quiet: true
+  loop: "{{ _reg.components }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Preview and community components sit behind a stable interface with a fallback
+  ansible.builtin.assert:
+    that:
+      - item.interface is defined
+      - item.fallback is defined
+    fail_msg: "{{ item.name }} is {{ item.status }}: name the interface it sits behind and the fallback in components.yml."
+    quiet: true
+  loop: "{{ _reg.components | selectattr('status', 'in', ['preview', 'community']) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: The first deployment routes on explicit rules, with no classifier
+  ansible.builtin.assert:
+    that: routing_strategy == 'rules'
+    fail_msg: "routing_strategy must be 'rules'. Semantic routing is an enhancement, never a prerequisite (white paper)."
+    quiet: true

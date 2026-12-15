@@ -17,7 +17,7 @@ export default {
       },
       fontFamily: {
         display: ['"Source Serif 4"', "Georgia", "serif"],
-        body: ['"Inter"', "system-ui", "sans-serif"],
+        body: ['"Inter Variable"', '"Inter"', "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       borderRadius: { card: "10px" },

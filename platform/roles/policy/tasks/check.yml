@@ -5,5 +5,8 @@
 - name: Check the platform rules (destinations, data gateway, private space)
   ansible.builtin.import_tasks: validate_platform.yml
 
+- name: Check the component register against the white paper's maturity rules
+  ansible.builtin.import_tasks: validate_components.yml
+
 - name: Check the app manifests against the policy
   ansible.builtin.import_tasks: validate_apps.yml

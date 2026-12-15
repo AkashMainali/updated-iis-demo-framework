@@ -1,0 +1,94 @@
+# Amboy's own S3-compatible store. MinIO withdrew its public images in 2025-26, so this runs pgsty/silo, a community
+# fork with the same S3 API and MINIO_* settings (the image may be swapped for any S3 store).
+# Amboy's own S3-compatible store: a raw bucket (contains personal data, never read by the model path) and a
+# de-identified bucket. The platform does not provide object storage yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: amboy-minio
+  labels: {app: amboy-minio}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: amboy-minio}}
+  template:
+    metadata: {labels: {app: amboy-minio}}
+    spec:
+      containers:
+        - name: minio
+          image: docker.io/pgsty/silo:latest
+          args: ["server", "/data", "--console-address", ":9001"]
+          ports: [{containerPort: 9000}]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: 9000}
+            periodSeconds: 5
+          volumeMounts: [{name: data, mountPath: /data}]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: amboy-minio-data}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: amboy-minio-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-minio
+spec:
+  selector: {app: amboy-minio}
+  ports: [{port: 9000, targetPort: 9000}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: amboy-minio-init
+spec:
+  backoffLimit: 20
+  template:
+    metadata: {labels: {app: amboy-minio-init}}
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+          command: ["python", "-c"]
+          args:
+            - |
+              import os, sys, time, boto3
+              from botocore.config import Config
+              s3 = boto3.client("s3", endpoint_url="http://amboy-minio:9000",
+                                aws_access_key_id=os.environ["S3_USER"], aws_secret_access_key=os.environ["S3_PASS"],
+                                region_name="us-east-1", config=Config(retries={"max_attempts": 1}, connect_timeout=3))
+              for _ in range(60):
+                  try:
+                      s3.list_buckets(); break
+                  except Exception as e:
+                      print("waiting for the object store:", type(e).__name__); time.sleep(3)
+              else:
+                  sys.exit("object store never became ready")
+              have = {b["Name"] for b in s3.list_buckets()["Buckets"]}
+              for name in ("amboy-raw", "amboy-deid"):
+                  if name not in have:
+                      s3.create_bucket(Bucket=name)
+                  print("bucket ready:", name)
+          env:
+            - name: S3_USER
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+            - name: S3_PASS
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 256Mi}

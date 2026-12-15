@@ -1,0 +1,84 @@
+---
+# Applies one vendored subscription manifest (namespace, operator group, subscription) and waits until the
+# operator's CSV has succeeded. Needs: stack_op = { file, name, namespace }.
+# When stack_op has a catalog, the update channel is chosen from the cluster's catalog: an explicit
+# stack_op.channel wins, then the first of stack_op.channel_pref that exists, then the catalog's default channel.
+- name: "Read the catalog entry for {{ stack_op.name }}"
+  kubernetes.core.k8s_info:
+    api_version: packages.operators.coreos.com/v1
+    kind: PackageManifest
+    name: "{{ stack_op.name }}"
+    namespace: openshift-marketplace
+  register: _stack_pm
+  until: _stack_pm.resources | length > 0
+  retries: 30
+  delay: 10
+  when: stack_op.catalog is defined
+
+- name: "Choose the update channel for {{ stack_op.name }}"
+  ansible.builtin.set_fact:
+    _stack_channels: "{{ _stack_pm.resources[0].status.channels | map(attribute='name') | list }}"
+    _stack_default: "{{ _stack_pm.resources[0].status.defaultChannel | default('') }}"
+  when: stack_op.catalog is defined
+
+- name: "Pick the channel for {{ stack_op.name }}"
+  ansible.builtin.set_fact:
+    _stack_channel: >-
+      {{ stack_op.channel if (stack_op.channel | default('') | length > 0) else
+         ((stack_op.channel_pref | default([])) | select('in', _stack_channels) | list | first | default(_stack_default)) }}
+  when: stack_op.catalog is defined
+
+- name: "Stop if the channel is not offered for {{ stack_op.name }}"
+  ansible.builtin.assert:
+    that: _stack_channel in _stack_channels
+    fail_msg: >-
+      Channel '{{ _stack_channel }}' is not offered for {{ stack_op.name }} on this cluster.
+      Available: {{ _stack_channels | join(', ') }}. Set rhoai_channel or gpu_operator_channel in inventory vars.
+    quiet: true
+  when: stack_op.catalog is defined
+
+- name: "Say which channel is used for {{ stack_op.name }}"
+  ansible.builtin.debug:
+    msg: "{{ stack_op.name }}: channel {{ _stack_channel }} (offered: {{ _stack_channels | join(', ') }})"
+  when: stack_op.catalog is defined
+
+- name: "Apply the subscription for {{ stack_op.name }}"
+  kubernetes.core.k8s:
+    definition: >-
+      {{ item | combine({'spec': item.spec | combine({'channel': _stack_channel})})
+         if (item.kind == 'Subscription' and stack_op.catalog is defined) else item }}
+  loop: >-
+    {{ (lookup('ansible.builtin.file', stack_dir ~ '/' ~ stack_op.file) | from_yaml_all | select | list)
+       | sort(attribute='kind') }}
+  loop_control:
+    label: "{{ item.kind }}/{{ item.metadata.name }}"
+  register: _stack_apply
+  until: _stack_apply is succeeded
+  retries: 10
+  delay: 15
+
+- name: "Wait for a CSV to be chosen for {{ stack_op.name }}"
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: Subscription
+    name: "{{ stack_op.name }}"
+    namespace: "{{ stack_op.namespace }}"
+  register: _stack_sub
+  until: >-
+    (_stack_sub.resources | length > 0) and
+    ((_stack_sub.resources[0].status.installedCSV | default('')) | length > 0)
+  retries: "{{ stack_wait_retries }}"
+  delay: "{{ stack_wait_delay }}"
+
+- name: "Wait for the operator to be ready: {{ stack_op.name }}"
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: ClusterServiceVersion
+    name: "{{ _stack_sub.resources[0].status.installedCSV }}"
+    namespace: "{{ stack_op.namespace }}"
+  register: _stack_csv
+  until: >-
+    (_stack_csv.resources | length > 0) and
+    ((_stack_csv.resources[0].status.phase | default('')) == 'Succeeded')
+  retries: "{{ stack_wait_retries }}"
+  delay: "{{ stack_wait_delay }}"

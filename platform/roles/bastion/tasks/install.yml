@@ -72,7 +72,7 @@
   ansible.builtin.command:
     cmd: .venv/bin/ansible-galaxy collection install -r requirements.yml -p collections
     chdir: "{{ bastion_platform_dir }}"
-    creates: "{{ bastion_platform_dir }}/collections/ansible_collections/amazon"
+  changed_when: false
 
 - name: Write the settings for the build
   ansible.builtin.copy:
@@ -86,7 +86,7 @@
 - name: Start the build on the installer host
   ansible.builtin.shell:
     cmd: >-
-      .venv/bin/ansible-playbook playbooks/site.yml -e @bastion-vars.yml
+      PATH="$PWD/.venv/bin:$PATH" .venv/bin/ansible-playbook playbooks/site.yml -e @bastion-vars.yml
       > install.log 2>&1
     chdir: "{{ bastion_platform_dir }}"
   environment:

@@ -1,0 +1,144 @@
+---
+# Pipelines and dashboards for an app that declares a ci: block in its manifest. They run in their own namespace,
+# iis-app-<name>-ci, which is NOT under the app's network rules: OpenShift Pipelines and Data Science Pipelines need the
+# Kubernetes API, which the app namespace deliberately cannot reach. The app namespace admits traffic from it
+# (namespace label iis.app/ci-for), and the pipelines' service account gets only the rights its Role grants.
+# Needs: a (with a.ci). Safe to run again.
+- name: "Install the operators for {{ a.name }}"
+  ansible.builtin.include_role:
+    name: olm_operator
+  vars:
+    olm_namespace: "{{ op.namespace }}"
+    olm_package: "{{ op.package }}"
+    olm_source: "{{ op.source | default('redhat-operators') }}"
+    olm_channel: "{{ op.channel | default('') }}"
+  loop: "{{ a.ci.operators | default([]) }}"
+  loop_control:
+    loop_var: op
+    label: "{{ op.package }}"
+
+- name: "Wait for the custom resource definitions the operators add: {{ a.name }}"
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ op.wait_for_crd }}"
+  register: _ci_crd
+  until: _ci_crd.resources | length > 0
+  retries: 60
+  delay: 10
+  loop: "{{ a.ci.operators | default([]) | selectattr('wait_for_crd', 'defined') | list }}"
+  loop_control:
+    loop_var: op
+    label: "{{ op.wait_for_crd }}"
+
+- name: "Create the pipelines namespace"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "iis-app-{{ a.name }}-ci"
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+          iis.app/ci-for: "{{ a.name }}"
+          opendatahub.io/dashboard: "true"   # shows as a project in OpenShift AI (Data Science Pipelines)
+
+- name: "Let the pipelines pull the app images"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: "iis-app-{{ a.name }}-ci-image-puller"
+        namespace: "{{ build_namespace }}"
+      roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:image-puller"}
+      subjects:
+        - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:iis-app-{{ a.name }}-ci"}
+
+- name: "Look for the existing secrets"
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: "{{ sec.name }}"
+    namespace: "iis-app-{{ a.name }}-ci"
+  register: _ci_have
+  loop: "{{ a.ci.secrets | default([]) }}"
+  loop_control:
+    loop_var: sec
+    label: "{{ sec.name }}"
+  no_log: true
+
+- name: "Create the secrets once, kept on later runs"
+  ansible.builtin.include_tasks: ci_secret.yml
+  loop: "{{ a.ci.secrets | default([]) }}"
+  loop_control:
+    loop_var: sec
+    index_var: _ci_i
+    label: "{{ sec.name }}"
+
+- name: "Apply the pipelines and dashboard folder: {{ a.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - apply
+      - "--kustomize={{ demos_dir }}/{{ a.name }}/{{ a.ci.overlay }}"
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: _ci_apply
+  changed_when: _ci_apply.stdout_lines | reject('search', 'unchanged') | list | length > 0
+
+- name: "Wait for the pipelines and dashboard services"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - rollout
+      - status
+      - "{{ item }}"
+      - "--namespace=iis-app-{{ a.name }}-ci"
+      - --timeout=600s
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  loop: "{{ a.ci.wait_for | default([]) }}"
+  changed_when: false
+
+- name: "Wait for the operator-managed resources to be ready"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - wait
+      - --for=condition=Ready
+      - "{{ item }}"
+      - "--namespace=iis-app-{{ a.name }}-ci"
+      - --timeout=900s
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  loop: "{{ a.ci.wait_for_resources | default([]) }}"
+  changed_when: false
+
+- name: "Wait for the setup jobs in the pipelines namespace"
+  ansible.builtin.command:
+    argv:
+      - "{{ ocp_bin_dir }}/oc"
+      - wait
+      - --for=condition=complete
+      - job
+      - --all
+      - "--namespace=iis-app-{{ a.name }}-ci"
+      - --timeout=900s
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  when: a.ci.wait_for_jobs | default(false)
+  changed_when: false
+
+- name: "Find the dashboard address: {{ a.name }}"
+  kubernetes.core.k8s_info:
+    api_version: route.openshift.io/v1
+    kind: Route
+    namespace: "iis-app-{{ a.name }}-ci"
+  register: _ci_routes
+
+- name: "Show where the pipelines and dashboard are"
+  ansible.builtin.debug:
+    msg: "{{ item.metadata.name }}: https://{{ item.spec.host }}"
+  loop: "{{ _ci_routes.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"

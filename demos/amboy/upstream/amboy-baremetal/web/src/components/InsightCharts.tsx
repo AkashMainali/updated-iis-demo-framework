@@ -34,7 +34,8 @@ export function InsightCharts({ compare, flags, highlight }: {
     .sort((a, b) => Math.abs(b.pct_change!) - Math.abs(a.pct_change!));
   const maxAbs = Math.max(...rows.map((r) => Math.abs(r.pct_change!)), 1);
 
-  const H = 30, W = 520, mid = 250, span = 210;
+  // Metric names get their own column (x 0-150); bars and value labels live to the right, so they cannot collide.
+  const H = 30, W = 560, mid = 355, span = 135;
   const hl = (label: string) => highlight && highlight.toLowerCase().includes(label.toLowerCase());
 
   return (
@@ -57,7 +58,7 @@ export function InsightCharts({ compare, flags, highlight }: {
             const w = pct === 0 ? 2 : len;
             return (
               <g key={r.metric}>
-                <text x={mid - span - 6} y={y + 13} fontSize="11" fill="#14193D" textAnchor="start">{label}</text>
+                <text x={0} y={y + 13} fontSize="11.5" fill="#14193D" textAnchor="start">{label}</text>
                 <rect x={x} y={y} width={w} height={18} rx="3" fill={color}
                       stroke={hl(label) ? "#C8A24B" : "none"} strokeWidth={hl(label) ? 2.5 : 0} />
                 <text x={good ? x + w + 5 : x - 5} y={y + 13} fontSize="11"

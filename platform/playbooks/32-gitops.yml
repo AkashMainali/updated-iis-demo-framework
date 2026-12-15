@@ -1,0 +1,15 @@
+---
+# Policy delivered from version control: installs Red Hat OpenShift GitOps, a small in-cluster git server (a stand-in for the
+# customer's git), commits the policy files, and creates the Argo CD application that keeps the cluster equal to them.
+# Re-running is safe. With policy_delivery: gitops (the default), 40-policy.yml commits changes to git.
+# It does nothing when policy_delivery is ansible, unless -e gitops_install=true is given.
+- name: Policy delivery from git
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Install GitOps and seed the repository
+      ansible.builtin.include_role:
+        name: gitops
+      when: policy_delivery == 'gitops' or (gitops_install | default(false) | bool)

@@ -1,8 +1,11 @@
 ---
-- name: Install Red Hat OpenShift AI
+- name: Install Red Hat OpenShift AI and the OpenShift stack around it
   hosts: localhost
   gather_facts: false
   environment:
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
-  roles:
-    - openshift_ai
+  tasks:
+    - name: Install the operators, OpenShift AI, Knative Serving and the mesh member roll
+      ansible.builtin.include_role:
+        name: ocp_stack
+        tasks_from: openshift_ai.yml

@@ -1,0 +1,5 @@
+{%- set ns = namespace(out=_raw) -%}
+{%- for r in cm.replace | default([]) -%}
+{%- set ns.out = ns.out | replace(r.from, r.to) -%}
+{%- endfor -%}
+{{ ns.out }}

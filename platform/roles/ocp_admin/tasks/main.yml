@@ -2,9 +2,24 @@
 # The kubeadmin account is temporary and OpenShift AI does not treat it as an admin,
 # so create a real cluster admin backed by an htpasswd identity provider.
 # The bcrypt salt is derived from the names so re-runs produce the same hash (idempotent).
+# The hash is made with the bcrypt library directly (not passlib), so it works with any bcrypt version on macOS and RHEL.
+# The password goes in through the environment so it never appears in a process list.
+- name: Compute the bcrypt hash
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - "import os, bcrypt; print(bcrypt.hashpw(os.environ['IIS_PW'].encode(), ('$2b$12$' + os.environ['IIS_SALT']).encode()).decode())"
+  environment:
+    IIS_PW: "{{ ocp_admin_password | trim }}"
+    IIS_SALT: "{{ ((cluster_name ~ ocp_admin_user) | hash('sha256'))[:21] ~ 'O' }}"
+  register: _bcrypt_hash
+  changed_when: false
+  no_log: true
+
 - name: Compute the htpasswd entry
   ansible.builtin.set_fact:
-    _htpasswd_entry: "{{ ocp_admin_user }}:{{ ocp_admin_password | trim | password_hash('bcrypt', ((cluster_name ~ ocp_admin_user) | hash('sha256'))[:21] ~ 'O') | replace('$2b$', '$2y$') }}"
+    _htpasswd_entry: "{{ ocp_admin_user }}:{{ _bcrypt_hash.stdout | trim | replace('$2b$', '$2y$') }}"
   no_log: true
 
 - name: Store the htpasswd file as a secret

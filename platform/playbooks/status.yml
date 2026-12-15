@@ -58,4 +58,6 @@
           - "OpenShift AI phase: {{ _dsc.resources | default([]) | map(attribute='status.phase') | list | first | default('not installed') }}"
           - "Console: https://console-openshift-console.apps.{{ cluster_name }}.{{ base_domain }}"
           - "Platform pods running: {{ _plat.results | map(attribute='resources', default=[]) | flatten | selectattr('status.phase', 'equalto', 'Running') | list | length }}"
-          - "Apps registered: {{ _appcms.resources | default([]) | map(attribute='metadata.labels') | map(attribute='iis.app/name') | list }}"
+          - >-
+            Apps registered: {{ _appcms.resources | default([]) | map(attribute='metadata.labels') | map('dict2items')
+            | flatten | selectattr('key', 'equalto', 'iis.app/name') | map(attribute='value') | list }}

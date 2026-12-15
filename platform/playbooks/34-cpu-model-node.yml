@@ -1,0 +1,33 @@
+---
+# Adds one dedicated worker node for the on-cluster CPU model (cpu_model_node_enabled in inventory/group_vars/all/vars.yml).
+# Why: on the compact topology the three nodes are also the control plane, and a model sharing them made one NotReady.
+# The new node is tainted, so only the model runs on it. It costs about $0.38 an hour while it exists; the autoscaler removes it
+# when the model is removed (38-local-model.yml -e local_model_state=absent). Takes about 5 to 10 minutes.
+# Needs 8 vCPUs free in the AWS quota "Running On-Demand Standard instances". Safe to run again.
+- name: Add the worker node for the CPU model
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Create the machine pool
+      ansible.builtin.include_role:
+        name: ocp_machinesets
+
+    - name: Wait for the node to join and become Ready
+      kubernetes.core.k8s_info:
+        kind: Node
+        label_selectors: ["node-role.kubernetes.io/cpu-model"]
+      register: _cpu_node
+      until: >-
+        (_cpu_node.resources | default([])) | length > 0 and
+        (_cpu_node.resources[0].status.conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | first) == 'True'
+      retries: 60
+      delay: 15
+      failed_when: false
+
+    - name: Say where the node stands
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'The CPU model node is Ready. Next: 38-local-model.yml.' if (_cpu_node.resources | default([])) | length > 0
+          else 'No node yet. Run oc -n openshift-machine-api get machines and read the newest machine (a quota error shows there).' }}

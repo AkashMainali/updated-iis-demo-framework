@@ -1,0 +1,43 @@
+---
+# A cluster that was stopped asks for its node certificates again when it starts. Nothing approves those requests on
+# this cluster, and until they are approved the nodes cannot serve pod logs, run commands in pods or keep the router
+# healthy. This role approves them, but only requests that come from the node bootstrapper or from a node that exists,
+# and it then waits until the cluster components have settled. It changes nothing on a healthy cluster, so it is safe
+# to run every time. Needs K8S_AUTH_KUBECONFIG in the environment and the oc binary in ocp_bin_dir.
+- name: Wait for the cluster API to answer
+  kubernetes.core.k8s_info:
+    kind: Node
+  register: _nc_api
+  until: _nc_api is succeeded
+  retries: "{{ ocp_node_certs_api_retries }}"
+  delay: "{{ ocp_node_certs_api_delay }}"
+
+- name: Start counting
+  ansible.builtin.set_fact:
+    _nc_approved_total: 0
+    _nc_quiet: 0
+    _nc_settled: false
+    _nc_unsettled: []
+
+- name: Approve node certificate requests until the cluster has settled
+  ansible.builtin.include_tasks: round.yml
+  loop: "{{ range(ocp_node_certs_rounds | int) | list }}"
+  loop_control:
+    loop_var: _nc_round
+    label: "round {{ _nc_round + 1 }}"
+  when: not _nc_settled
+
+- name: Stop if the cluster did not settle
+  ansible.builtin.assert:
+    that: _nc_settled
+    fail_msg: >-
+      The cluster did not settle in {{ ocp_node_certs_rounds * ocp_node_certs_pause // 60 }} minutes.
+      Not ready: {{ _nc_unsettled | join('; ') }}.
+      Look at: oc get co, oc get csr, oc get nodes.
+    quiet: true
+
+- name: Say what happened
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Approved ' ~ _nc_approved_total ~ ' node certificate request(s). ' if (_nc_approved_total | int) > 0
+         else 'No node certificate requests were waiting. ' }}Nodes are Ready and every cluster component is available.

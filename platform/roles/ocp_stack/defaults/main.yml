@@ -1,0 +1,37 @@
+---
+# stack_profile: ocp5 = OpenShift 5.0 with OpenShift AI 3.x (default, written for this project)
+#                upstream = OpenShift 4.2x with OpenShift AI 2.x exactly as in ai-demo-stack-aws
+stack_dir: "{{ project_dir }}/{{ 'stack' if stack_profile == 'upstream' else 'stack-ocp5' }}"
+stack_namespaces: >-
+  {{ ['gpu-operator-resources', 'openshift-nfd', 'openshift-serverless', 'knative-serving', 'istio-system', 'openshift-tempo-operator']
+  if stack_profile == 'upstream' else ['gpu-operator-resources', 'openshift-nfd'] }}
+_efs: { file: efs-csi-subscription.yaml, name: aws-efs-csi-driver-operator, namespace: openshift-cluster-csi-drivers }
+stack_platform_operators: >-
+  {{ [_efs,
+      {'file': 'serverless-subscription.yaml', 'name': 'serverless-operator', 'namespace': 'openshift-serverless'},
+      {'file': 'servicemesh-subscription.yaml', 'name': 'servicemeshoperator', 'namespace': 'openshift-operators'},
+      {'file': 'kiali-subscription.yaml', 'name': 'kiali-ossm', 'namespace': 'openshift-operators'},
+      {'file': 'jaeger-subscription.yaml', 'name': 'tempo-product', 'namespace': 'openshift-tempo-operator'},
+      {'file': 'authorino-subscription.yaml', 'name': 'authorino-operator', 'namespace': 'openshift-operators'},
+      {'file': 'pipelines-subscription.yaml', 'name': 'openshift-pipelines-operator', 'namespace': 'openshift-operators'}]
+     if stack_profile == 'upstream' else
+     [_efs,
+      {'file': 'cert-manager-subscription.yaml', 'name': 'openshift-cert-manager-operator', 'namespace': 'cert-manager-operator'}] }}
+stack_gpu_operators:
+  - { file: nfd-subscription.yaml, name: nfd, namespace: openshift-nfd }
+  - file: gpu-operator-subscription.yaml
+    name: gpu-operator-certified
+    namespace: gpu-operator-resources
+    catalog: certified-operators
+    channel_pref: ["v26.7"]
+    channel: "{{ gpu_operator_channel | default('') }}"
+stack_rhoai_operator:
+  file: rhoai-subscription.yaml
+  name: rhods-operator
+  namespace: redhat-ods-operator
+  catalog: redhat-operators
+  channel_pref: "{{ ['stable-3.x', 'stable'] if stack_profile != 'upstream' else ['stable-2.25', 'stable'] }}"
+  channel: "{{ rhoai_channel | default('') }}"
+stack_dsc_api: "datasciencecluster.opendatahub.io/{{ 'v1' if stack_profile == 'upstream' else 'v2' }}"
+stack_wait_retries: 90
+stack_wait_delay: 10

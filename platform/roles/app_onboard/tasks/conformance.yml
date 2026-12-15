@@ -33,6 +33,10 @@
     namespace: "iis-app-{{ a.name }}"
   register: _c_pods
 
+# The admin token lives about a minute and the checks above can run longer than that after a slow rollout.
+- name: Get a fresh Keycloak admin token for the sign-in check
+  ansible.builtin.include_tasks: token.yml
+
 - name: "Look for the sign-in client of {{ a.name }}"
   ansible.builtin.uri:
     url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients?clientId={{ a.name }}"

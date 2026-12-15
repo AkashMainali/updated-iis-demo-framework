@@ -1,0 +1,47 @@
+---
+# The GPU option for the local model. A placeholder: nothing here runs unless you run it, and the platform works without it.
+# When you want it: make sure the AWS quota for "Running On-Demand G and VT instances" covers gpu_vcpus (4), then run
+#     ansible-playbook playbooks/39-gpu-model.yml
+# It adds the GPU machine pool, installs the NVIDIA operators and re-serves the local model on a GPU (same name, so nothing
+# else changes). The GPU node starts on demand (about $0.53 an hour) and takes 10 to 25 minutes the first time.
+# To stop paying for the GPU while keeping everything configured:
+#     ansible-playbook playbooks/39-gpu-model.yml -e gpu_model_state=stopped
+# (the model is scaled to zero, the autoscaler removes the GPU node). Run it without the -e to start the model again.
+# To go back to CPU for good: set local_model_mode: cpu in inventory/group_vars/all/platform.yml and run 38-local-model.yml.
+- name: Run the local model on a GPU
+  hosts: localhost
+  gather_facts: false
+  vars:
+    gpu_enabled: true
+    local_model_mode: gpu
+    gpu_model_state: started
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Scale the model to zero so the GPU node can go away
+      kubernetes.core.k8s:
+        api_version: serving.kserve.io/v1alpha2
+        kind: LLMInferenceService
+        name: "{{ local_model_name }}"
+        namespace: "{{ maas_model_namespace }}"
+        merge_type: merge
+        definition: {spec: {replicas: 0}}
+      when: gpu_model_state == 'stopped'
+
+    - name: Stop here when only stopping the model
+      ansible.builtin.meta: end_play
+      when: gpu_model_state == 'stopped'
+
+    - name: Add the GPU machine pool
+      ansible.builtin.include_role:
+        name: ocp_machinesets
+
+    - name: Install the NVIDIA GPU operators
+      ansible.builtin.include_role:
+        name: ocp_stack
+        tasks_from: gpu.yml
+
+    - name: Serve the local model on the GPU
+      ansible.builtin.include_role:
+        name: maas
+        tasks_from: local_model.yml

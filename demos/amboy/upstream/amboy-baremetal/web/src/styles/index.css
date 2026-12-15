@@ -2,9 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Webfonts are optional — fallback stacks (Georgia / system-ui / ui-monospace)
-   render fully offline. If the cluster allows font egress, uncomment:
-   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Source+Serif+4:wght@600;700&display=swap'); */
+/* Fonts (Inter, Source Serif 4, JetBrains Mono) are bundled by main.tsx; the stacks below are only the fallback. */
 
 :root { color-scheme: light; }
 
@@ -13,7 +11,7 @@ body {
   margin: 0;
   background: #F7F8FB;       /* paper */
   color: #14193D;            /* ink */
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }

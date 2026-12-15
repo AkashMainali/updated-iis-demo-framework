@@ -1,6 +1,6 @@
 ---
 # One command: launch a RHEL 9 installer host in AWS, register it with your Red Hat account, then run
-# this project on it to build single-node OpenShift, OpenShift AI and the gateway policy.
+# this project on it to build OpenShift, OpenShift AI and the gateway policy.
 #
 #   ansible-playbook playbooks/bastion-install.yml
 #

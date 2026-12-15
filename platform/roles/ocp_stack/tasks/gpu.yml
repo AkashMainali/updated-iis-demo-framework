@@ -1,0 +1,29 @@
+---
+# Node Feature Discovery and the NVIDIA GPU Operator, as in ai-demo-stack-aws.
+- name: Create the platform namespaces
+  ansible.builtin.include_tasks: namespaces.yml
+
+- name: Install the GPU-related operators
+  ansible.builtin.include_tasks: operator.yml
+  loop: "{{ stack_gpu_operators }}"
+  loop_control:
+    loop_var: stack_op
+    label: "{{ stack_op.name }}"
+
+- name: Create the Node Feature Discovery instance and the GPU ClusterPolicy
+  kubernetes.core.k8s:
+    src: "{{ stack_dir }}/{{ item }}"
+  loop:
+    - nfd-instance.yaml
+    - gpu-clusterpolicy.yaml
+  register: _stack_gpu_cr
+  until: _stack_gpu_cr is succeeded
+  retries: 20
+  delay: 15
+
+# The GPU pool starts at zero nodes, so the driver only builds once a workload asks for a GPU.
+- name: GPU operator is installed
+  ansible.builtin.debug:
+    msg: >-
+      The NVIDIA GPU Operator and Node Feature Discovery are installed. The GPU pool
+      ({{ gpu_instance_type }}, up to {{ gpu_max_replicas }}) scales from zero when a workload requests nvidia.com/gpu.

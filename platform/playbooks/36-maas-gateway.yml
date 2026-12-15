@@ -1,0 +1,13 @@
+---
+# Stage 2a of Models-as-a-Service: the gateway the MaaS controller is waiting for (maas-default-gateway), plus the
+# Authorino TLS setup Red Hat's guide asks for. Run after 35-maas.yml. The models, keys and quotas follow in stage 2b.
+- name: Create the MaaS gateway and secure Authorino
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Create the gateway
+      ansible.builtin.include_role:
+        name: maas
+        tasks_from: gateway.yml

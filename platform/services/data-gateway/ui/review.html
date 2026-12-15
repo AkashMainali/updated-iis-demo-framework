@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data review</title>
+<style>
+  @font-face { font-family:"Inter Variable"; src:url(/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+  @font-face { font-family:"Source Serif 4"; src:url(/fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); font-weight:600; font-display:swap; }
+  @font-face { font-family:"Source Serif 4"; src:url(/fonts/source-serif-4-latin-700-normal.woff2) format("woff2"); font-weight:700; font-display:swap; }
+  @font-face { font-family:"JetBrains Mono"; src:url(/fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2"); font-weight:400; font-display:swap; }
+  @font-face { font-family:"JetBrains Mono"; src:url(/fonts/jetbrains-mono-latin-700-normal.woff2) format("woff2"); font-weight:700; font-display:swap; }
+
+  :root { --ink:#14193D; --navy:#1E2761; --blue:#1B9DD9; --gold:#C8A24B; --teal:#0E7C86; --red:#C0392B;
+          --paper:#F7F8FB; --line:#E2E8F0; --slate:#5A6B86; --tealbg:#E8F3F4; --redbg:#FBEDEB; --goldbg:#FBF5E6; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.55 "Inter Variable", system-ui, sans-serif; color:var(--ink); background:var(--paper); display:flex; flex-direction:column; }
+  .serif { font-family:"Source Serif 4", Georgia, serif; }
+  .mono { font-family:"JetBrains Mono", ui-monospace, monospace; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+
+  header { background:var(--navy); color:#fff; }
+  .bar { max-width:1280px; margin:0 auto; padding:0 24px; height:56px; display:flex; align-items:center; gap:16px; }
+  .brand { display:flex; align-items:baseline; gap:10px; }
+  .brand b { font-size:19px; letter-spacing:.2px; }
+  .brand span { font-family:"Source Serif 4", Georgia, serif; font-size:19px; color:#C9D2F0; }
+  .sub { font-size:12.5px; color:#ffffffa6; border-left:1px solid #ffffff33; padding-left:16px; }
+  .me { margin-left:auto; display:flex; align-items:center; gap:12px; font-size:13px; }
+  .me .role { background:#ffffff1c; border-radius:999px; padding:2px 10px; font-size:12px; color:#ffffffd0; }
+  .ghost { background:#ffffff1c; color:#fff; border:0; border-radius:999px; padding:5px 14px; cursor:pointer; font:inherit; }
+  .ghost:hover { background:#ffffff33; }
+
+  main { flex:1; width:100%; max-width:1280px; margin:0 auto; padding:24px; display:grid; grid-template-columns:340px 1fr; gap:20px; align-items:start; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 1px 2px #14193d0d; }
+  .panel > header { background:none; color:inherit; }
+  .phead { display:flex; align-items:baseline; justify-content:space-between; padding:16px 18px 10px; }
+  .phead h2 { margin:0; font:600 17px "Source Serif 4", Georgia, serif; }
+  .count { font-size:12.5px; color:var(--slate); }
+
+  .queue { padding:0 10px 10px; }
+  .item { display:block; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; padding:10px 10px 10px 12px; cursor:pointer; font:inherit; color:inherit; }
+  .item:hover { background:var(--paper); }
+  .item.on { background:var(--tealbg); border-color:#BFDDE0; }
+  .item .t { font-weight:600; display:flex; justify-content:space-between; gap:8px; }
+  .item .t span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .m { color:var(--slate); font-size:12.5px; margin-top:2px; }
+  .badge { font-size:11.5px; font-weight:600; border-radius:999px; padding:1px 8px; white-space:nowrap; }
+  .badge.up { background:var(--tealbg); color:var(--teal); }
+  .badge.fl { background:var(--goldbg); color:#8a6d1f; }
+
+  .empty { text-align:center; padding:56px 28px 60px; color:var(--slate); }
+  .empty svg { margin-bottom:10px; }
+  .empty h3 { margin:0 0 6px; font:600 18px "Source Serif 4", Georgia, serif; color:var(--ink); }
+  .empty p { margin:0 auto; max-width:34ch; }
+
+  .detail { padding:20px 24px 24px; }
+  .detail h2 { margin:0; font:700 24px/1.25 "Source Serif 4", Georgia, serif; }
+  .facts { display:flex; flex-wrap:wrap; gap:6px 28px; margin:10px 0 0; color:var(--slate); font-size:13px; }
+  .facts dt { display:inline; } .facts dd { display:inline; margin:0 0 0 6px; color:var(--ink); font-weight:500; }
+  .found { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 6px; }
+  .found .c { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:13px; }
+  .found .c b { font:700 15px "JetBrains Mono", monospace; color:var(--navy); }
+  .lead { color:var(--slate); margin:14px 0 8px; }
+  .doc { background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:16px 18px; max-height:360px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:14px; line-height:1.75; }
+
+  /* the sealed value: a masked token that only the right role can open */
+  .seal { display:inline-flex; align-items:center; gap:5px; vertical-align:baseline; font:400 12px/1 "JetBrains Mono", monospace; background:#fff; color:var(--navy);
+          border:1px solid #C9D2F0; border-left:3px solid var(--gold); border-radius:5px; padding:3px 7px 3px 6px; margin:0 1px; cursor:pointer; }
+  .seal svg { flex:none; color:var(--gold); }
+  .seal:hover { border-color:var(--navy); border-left-color:var(--gold); background:#F3F5FC; }
+  .seal.open { background:var(--tealbg); color:var(--teal); border-color:#BFDDE0; border-left-color:var(--teal); font-weight:700; cursor:default; }
+  .seal.open svg { color:var(--teal); }
+
+  .decide { margin-top:20px; border-top:1px solid var(--line); padding-top:18px; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  .hint { color:var(--slate); font-size:12.5px; margin:-2px 0 8px; font-weight:400; }
+  textarea { width:100%; min-height:64px; resize:vertical; border:1px solid #CBD5E1; border-radius:8px; padding:9px 11px; font:inherit; color:inherit; background:#fff; }
+  textarea:focus { border-color:var(--blue); outline:none; box-shadow:0 0 0 3px #1B9DD926; }
+  .actions { display:flex; gap:10px; margin-top:14px; }
+  button.btn { font:600 14px "Inter Variable", system-ui, sans-serif; border-radius:999px; padding:9px 20px; cursor:pointer; border:1px solid transparent; }
+  button.btn.go { background:var(--navy); color:#fff; } button.btn.go:hover { background:#2A3680; }
+  button.btn.no { background:#fff; color:var(--red); border-color:#E6B8B2; } button.btn.no:hover { background:var(--redbg); }
+  button.btn:disabled { opacity:.5; cursor:wait; }
+
+  .signin { margin:12vh auto 0; max-width:400px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 8px 24px #14193d14; }
+  .signin .top { background:var(--navy); color:#fff; padding:22px 24px; }
+  .signin .top h1 { margin:0 0 6px; font:700 24px "Source Serif 4", Georgia, serif; }
+  .signin .top p { margin:0; color:#C9D2F0; font-size:13.5px; }
+  .signin .body { padding:20px 24px 24px; }
+  .signin .body p { margin:0 0 16px; color:var(--slate); }
+  .signin button { width:100%; background:var(--gold); color:var(--navy); border:0; border-radius:999px; padding:10px; font:700 14px "Inter Variable", sans-serif; cursor:pointer; }
+  .signin button:hover { filter:brightness(1.05); }
+  .problem { color:var(--red); background:var(--redbg); border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--ink); color:#fff; border-radius:999px; padding:10px 20px; font-size:13.5px; box-shadow:0 8px 24px #14193d40; }
+  .toast.bad { background:var(--red); }
+  .toast { animation:rise .18s ease-out; } @keyframes rise { from { opacity:0; transform:translate(-50%,8px); } }
+  @media (prefers-reduced-motion:reduce) { .toast { animation:none; } }
+  @media (max-width:860px) { main { grid-template-columns:1fr; padding:16px; } .sub { display:none; } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><b>IIS</b><span>Data review</span></div>
+  <span class="sub">Check what was masked before data is released</span>
+  <div class="me" id="me" hidden><span id="who"></span><span class="role" id="role"></span><button class="ghost" id="out">Sign out</button></div>
+</div></header>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+let cfg = null, token = "", me = "", roles = [], cur = null, queue = [];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const LOCK = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>';
+const NAMES = { US_SSN:"Social Security numbers", US_SSN_LAST4:"SSN last four", PHONE:"Phone numbers", EMAIL:"Email addresses", ADDRESS:"Addresses", CREDIT_CARD:"Card numbers", ACCOUNT:"Account numbers", PERSON:"Names" };
+const nice = (k) => NAMES[k] || k.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
+function toast(msg, bad) {
+  const t = $("#toast"); t.innerHTML = '<div class="toast' + (bad ? " bad" : "") + '">' + esc(msg) + "</div>";
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.innerHTML = "", bad ? 6000 : 3500);
+}
+function ago(ts) {
+  const s = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (!(s >= 0)) return "";
+  if (s < 90) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " d ago";
+}
+const kind = (i) => i.scope === "flagged_requests" ? ["Held request", "fl"] : ["Upload", "up"];
+
+// ---- sign in: authorization code with PKCE, the standard flow for a browser app ----
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function sha256(s) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); }
+function claims(t) { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; } }
+
+async function login() {
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(32)));
+  const state = b64(crypto.getRandomValues(new Uint8Array(12)));
+  sessionStorage.setItem("pkce", JSON.stringify({ verifier, state }));
+  const q = new URLSearchParams({ client_id: cfg.client_id, response_type: "code", scope: "openid",
+    redirect_uri: location.origin + "/", state, code_challenge: b64(await sha256(verifier)), code_challenge_method: "S256" });
+  location.href = cfg.issuer + "/protocol/openid-connect/auth?" + q;
+}
+
+async function finishLogin(code, state) {
+  const saved = JSON.parse(sessionStorage.getItem("pkce") || "{}");
+  if (!saved.verifier || saved.state !== state) throw new Error("sign-in state did not match");
+  const r = await fetch(cfg.issuer + "/protocol/openid-connect/token", { method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "authorization_code", client_id: cfg.client_id, code,
+      redirect_uri: location.origin + "/", code_verifier: saved.verifier }) });
+  if (!r.ok) throw new Error("the identity provider refused the sign-in (" + r.status + ")");
+  const j = await r.json();
+  sessionStorage.setItem("tok", j.access_token);
+  sessionStorage.removeItem("pkce");
+  history.replaceState({}, "", "/");
+}
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, { ...opt, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(opt.headers || {}) } });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) { sessionStorage.removeItem("tok"); location.reload(); }
+  if (!r.ok) throw new Error(body.detail || ("error " + r.status));
+  return body;
+}
+
+// ---- screens ----
+function sealed(text) {   // each masked value is shown as a sealed chip; only a permitted reviewer, giving a reason, can open one
+  return esc(text).replace(/\[([A-Z_0-9]+):([0-9a-fA-F]+)\]/g, (m) =>
+    '<span class="seal" role="button" tabindex="0" data-t="' + m + '" title="Open this value (needs a reason, recorded)">' + LOCK + m + "</span>");
+}
+
+function empty() {
+  return '<div class="empty"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#1B9DD9" stroke-width="1.8" aria-hidden="true"><circle cx="22" cy="22" r="19"/><path d="M13 23l6 6 12-13" stroke="#0E7C86"/></svg>' +
+    "<h3>All caught up</h3><p>Uploads and held requests show up here once they have been screened and need a person to look.</p></div>";
+}
+
+async function list(selectId) {
+  queue = (await api("/api/items")).items;
+  $("#count").textContent = queue.length ? queue.length + " waiting" : "";
+  $("#list").innerHTML = queue.length ? queue.map((i) => {
+      const n = Object.values(i.entities).reduce((a, b) => a + b, 0), [lbl, cls] = kind(i);
+      return '<button class="item" data-id="' + i.id + '"><div class="t"><span>' + esc(i.filename || i.id) + '</span><span class="badge ' + cls + '">' + lbl + "</span></div>" +
+        '<div class="m">' + n + " value" + (n === 1 ? "" : "s") + " masked · from " + esc(i.submitted_by) + " · " + ago(i.created_at) + "</div></button>";
+    }).join("") : "";
+  document.querySelectorAll(".item").forEach((el) => el.onclick = () => open(el.dataset.id));
+  if (!queue.length) { $("#detail").innerHTML = empty(); cur = null; return; }
+  const keep = selectId && queue.some((q) => q.id === selectId) ? selectId : queue[0].id;
+  open(keep);
+}
+
+async function open(id) {
+  cur = await api("/api/items/" + id);
+  document.querySelectorAll(".item").forEach((el) => el.classList.toggle("on", el.dataset.id === id));
+  const found = Object.entries(cur.entities).map(([k, v]) => '<div class="c"><b>' + v + "</b>" + esc(nice(k)) + "</div>").join("");
+  $("#detail").innerHTML = '<div class="detail"><h2>' + esc(cur.filename || cur.id) + "</h2>" +
+    '<dl class="facts"><div><dt>Sent by</dt><dd>' + esc(cur.submitted_by) + "</dd></div><div><dt>Received</dt><dd>" + ago(cur.created_at) + "</dd></div>" +
+    "<div><dt>Source</dt><dd>" + esc(cur.source || "upload") + "</dd></div></dl>" +
+    '<div class="found">' + (found || '<span class="hint">Nothing was masked in this item.</span>') + "</div>" +
+    '<p class="lead">This is what the AI and the catalog will see. Select a sealed value to open it, if your role allows.</p>' +
+    '<div class="doc">' + sealed(cur.tokenized_text) + "</div>" +
+    '<div class="decide"><label for="why">Reason</label><div class="hint">Needed to open a sealed value. It is also stored with your decision.</div>' +
+    '<textarea id="why" placeholder="For example: checked the masked account numbers against the source file"></textarea>' +
+    '<div class="actions"><button class="btn go" id="ok">Approve</button><button class="btn no" id="no">Reject</button></div></div></div>';
+  $("#ok").onclick = () => decide("approve_tokenized", "Approved");
+  $("#no").onclick = () => decide("reject", "Rejected");
+  document.querySelectorAll(".seal").forEach((el) => { el.onclick = () => reveal(el); el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(el); } }; });
+}
+
+async function decide(decision, word) {
+  const id = cur.id, name = cur.filename || cur.id;
+  $("#ok").disabled = $("#no").disabled = true;
+  try {
+    await api("/api/items/" + id + "/decision", { method: "POST", body: JSON.stringify({ decision, reason: $("#why").value }) });
+    toast(word + " " + name);
+    await list();
+  } catch (e) { toast(e.message, true); $("#ok").disabled = $("#no").disabled = false; }
+}
+
+async function reveal(el) {
+  if (el.classList.contains("open")) return;
+  const reason = $("#why").value.trim();
+  if (!reason) { toast("Write a reason first. Every opened value is recorded.", true); $("#why").focus(); return; }
+  try {
+    const r = await api("/api/reveal", { method: "POST", body: JSON.stringify({ token: el.dataset.t, reason }) });
+    el.classList.add("open"); el.innerHTML = LOCK + esc(r.value);
+    setTimeout(() => { el.classList.remove("open"); el.innerHTML = LOCK + el.dataset.t; }, 12000);
+  } catch (e) { toast(e.message, true); }
+}
+
+function signedOut(problem) {
+  $("#app").innerHTML = '<div class="signin"><div class="top"><h1>Data review</h1><p>Check what was masked before data is released.</p></div><div class="body">' +
+    (problem ? '<div class="problem">' + esc(problem) + "</div>" : "") +
+    '<p>Sign in with your IIS account. Your role decides what you can review.</p><button id="in">' + (problem ? "Try again" : "Sign in") + "</button></div></div>";
+  $("#in").onclick = problem ? () => { location.href = "/"; } : login;
+}
+
+(async function main() {
+  cfg = await (await fetch("/config.json")).json();
+  const q = new URLSearchParams(location.search);
+  try { if (q.get("code")) await finishLogin(q.get("code"), q.get("state")); } catch (e) { signedOut(e.message); return; }
+  token = sessionStorage.getItem("tok") || "";
+  if (!token) { signedOut(); return; }
+  const c = claims(token); me = c.preferred_username || "user"; roles = (c.realm_access || {}).roles || [];
+  $("#who").textContent = me; $("#role").textContent = roles.includes("npi-reveal") ? "Reviewer" : "Signed in"; $("#me").hidden = false;
+  $("#out").onclick = () => { sessionStorage.clear(); location.href = cfg.issuer + "/protocol/openid-connect/logout?client_id=" + cfg.client_id + "&post_logout_redirect_uri=" + encodeURIComponent(location.origin + "/"); };
+  $("#app").style.display = "contents";
+  $("#app").innerHTML = '<main><section class="panel"><div class="phead"><h2>Waiting for review</h2><span class="count" id="count"></span></div><div class="queue" id="list"></div></section>' +
+    '<section class="panel" id="detail"></section></main>';
+  try { await list(); } catch (e) {
+    const denied = /does not allow/i.test(e.message);
+    $("#count").textContent = "";
+    $("#detail").innerHTML = denied
+      ? '<div class="empty"><h3>This screen is for reviewers</h3><p>You are signed in as ' + esc(me) + ", and your role can't review data. Sign out and sign in as a reviewer such as riley. To upload a document, use step 1 in the Amboy app.</p></div>"
+      : '<div class="empty"><h3>Could not load the queue</h3><p>' + esc(e.message) + "</p></div>"; }
+})();
+</script>
+</body>
+</html>

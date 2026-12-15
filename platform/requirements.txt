@@ -1,8 +1,11 @@
+# Python packages for the Ansible that runs these playbooks. Install them into the same Python as ansible-playbook:
+# ./bootstrap.sh does that on macOS and RHEL.
 ansible-core>=2.16
 boto3
 botocore
 kubernetes
 PyYAML
 jmespath
-passlib
-bcrypt==4.0.1
+bcrypt
+cryptography
+awscli

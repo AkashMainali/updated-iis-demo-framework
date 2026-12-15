@@ -1,0 +1,13 @@
+---
+# Sign-in clients for the audit and HR screens: public clients, authorization code with PKCE, one per screen.
+- name: Get a sign-in token for the identity provider's admin API
+  ansible.builtin.include_role:
+    name: app_onboard
+    tasks_from: token.yml
+
+- name: Set up each screen's sign-in client
+  ansible.builtin.include_tasks: ui_client.yml
+  loop: "{{ evidence_ui_clients }}"
+  loop_control:
+    loop_var: ui
+    label: "{{ ui.id }}"

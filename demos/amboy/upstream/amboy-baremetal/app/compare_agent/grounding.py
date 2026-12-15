@@ -9,6 +9,11 @@ import re
 
 _NUM_RE = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?%?")
 
+# IIS patch: a figure written with a unit suffix ("$14.28M", "1.05 billion") is the same figure as the full number in
+# the tool output (14,280,000), to the precision the narrative used. Bare numbers still have to match exactly.
+_SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+_SCALED_RE = re.compile(r"\$?(-?\d[\d,]*(?:\.(\d+))?)\s?(thousand|million|billion|bn|mm|[kKmMbB])\b")
+
 
 def _norm(tok: str):
     t = tok.replace("$", "").replace(",", "").replace("%", "")
@@ -57,6 +62,21 @@ def verified_numbers(tool_outputs) -> set:
     return seen
 
 
+def _scaled_figures(narrative: str, verified_abs: set) -> set:
+    """Figures written with a unit suffix that match a verified full figure within their own rounding."""
+    ok = set()
+    for m in _SCALED_RE.finditer(narrative or ""):
+        v = _norm(m.group(1))
+        if v is None:
+            continue
+        scale = _SCALE[m.group(3).lower()]
+        half_unit = 0.5 * 10 ** -len(m.group(2) or "") * scale  # rounding of the last digit written
+        full = abs(v) * scale
+        if any(abs(full - av) <= half_unit + av * 0.001 for av in verified_abs):
+            ok.add(abs(v))
+    return ok
+
+
 def check(narrative: str, tool_outputs) -> dict:
     """Return grounding verdict. Years 1990-2100 are always allowed as labels."""
     verified = verified_numbers(tool_outputs)
@@ -65,10 +85,11 @@ def check(narrative: str, tool_outputs) -> dict:
     # with a typographic minus the regex can't read as a sign.
     verified_abs = {abs(v) for v in verified}
     stated = extract_numbers(narrative, material_only=True)
+    scaled_ok = _scaled_figures(narrative, verified_abs)
     ungrounded = []
     for n in stated:
         a = abs(n)
-        if a in verified_abs:
+        if a in verified_abs or a in scaled_ok:
             continue
         if 1990 <= a <= 2100 and float(a).is_integer():  # year labels
             continue

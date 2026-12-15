@@ -1,0 +1,81 @@
+# Amboy's own Postgres with pgvector (report facts, de-identified chunks, token vault ciphertext, audit log).
+# The platform's Postgres has no pgvector and holds only identity and evidence data, so Amboy runs its own.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: amboy-postgres
+  labels: {app: amboy-postgres}
+spec:
+  serviceName: amboy-postgres
+  replicas: 1
+  selector: {matchLabels: {app: amboy-postgres}}
+  template:
+    metadata: {labels: {app: amboy-postgres}}
+    spec:
+      # The stock Postgres image needs a real user id (it cannot start under a random one), so it runs as 999 under
+      # the nonroot-v2 policy, granted to this one service account only (see 00-serviceaccount.yaml).
+      serviceAccountName: amboy-db
+      securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999}
+      containers:
+        - name: postgres
+          image: docker.io/pgvector/pgvector:pg16
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: amboy}
+            - {name: POSTGRES_DB, value: amboy}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: pg}}
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "amboy"]}
+            periodSeconds: 5
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-postgres
+spec:
+  selector: {app: amboy-postgres}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+# Idempotent: applies the Amboy schema (CREATE ... IF NOT EXISTS). The ConfigMap amboy-schema-sql is created by the
+# platform from upstream/amboy-baremetal/gitops/manifests/sql/01-schema.sql.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: amboy-schema-init
+spec:
+  backoffLimit: 20
+  template:
+    metadata: {labels: {app: amboy-schema-init}}
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: psql
+          image: docker.io/pgvector/pgvector:pg16
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              until pg_isready -h amboy-postgres -p 5432 -U amboy; do echo "waiting for postgres"; sleep 3; done
+              psql "host=amboy-postgres port=5432 dbname=amboy user=amboy password=$PGPASSWORD" -v ON_ERROR_STOP=1 -f /sql/01-schema.sql
+              echo "amboy schema applied"
+          env:
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: pg}}
+          volumeMounts: [{name: sql, mountPath: /sql}]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+      volumes:
+        - name: sql
+          configMap: {name: amboy-schema-sql}

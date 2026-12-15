@@ -1,0 +1,148 @@
+IIS AI DEMO FRAMEWORK - POLICY DETAIL
+=====================================
+
+Policy is a set of 7 files in git. You edit them here, check them offline,
+then apply them to the cluster. Nothing is edited by hand on the cluster.
+
+Flow
+----
+  platform/policy/*.yml   (source of truth, in git)
+        |
+        |  ./iis check   or   ansible-playbook playbooks/41-policy-check.yml
+        v
+  validated offline
+        |
+        |  ansible-playbook playbooks/40-policy.yml
+        v
+  ConfigMaps on the cluster, same 7 in each of 3 namespaces (21 total)
+
+
+1. THE 7 POLICY FILES
+---------------------
+Source folder: platform/policy/
+Mac path: /Users/akashmainali/Desktop/Playground/updated-iis-demo-framework/platform/policy/
+
+1) data-classes.yml        ConfigMap: iis-policy-data-classes
+   - Five data classes: public, tokenized, internal, restricted, banker_private.
+   - external_allowed is a hard limit, not a preference:
+       public      external allowed
+       tokenized   external allowed
+       internal    never external
+       restricted  never external
+       banker_private  never external
+   - data_training_use_allowed is false. The validation fails if it is changed.
+
+2) routing.yml             ConfigMap: iis-policy-routing
+   - routing_strategy: rules (semantic routing is the least mature, so rules).
+   - routing_default_destination: external-frontier.
+   - Destinations:
+       external-frontier  external  enabled   chat, vision
+       local-detectors    local     enabled   pii_detection, document_conversion (CPU)
+       local-model        local     disabled  chat, vision, embeddings, safety (needs GPU)
+       local-speech       local     disabled  speech (needs GPU)
+       local-video        local     disabled  video (needs GPU)
+   - Allowed destinations per data class (in order of preference):
+       public          external-frontier, local-detectors, local-model, local-speech, local-video
+       tokenized       external-frontier, local-detectors, local-model, local-speech, local-video
+       internal        local-detectors, local-model, local-speech, local-video
+       restricted      local-detectors, local-model
+       banker_private  local-detectors, local-model, local-speech
+   - Moving traffic to another destination is a change to this file,
+     never a change to an application.
+
+3) guardrails.yml          ConfigMap: iis-policy-guardrails
+   - guardrails_independent_of_model: true (detectors run regardless of model).
+   - Inbound:  prompt_injection = block
+               pii              = flag_for_review
+               sensitive_topics = flag_for_review
+   - Outbound: pii                = block
+               harmful_content    = block
+               unsupported_claims = log
+
+4) access.yml              ConfigMap: iis-policy-access
+   - Identity provider: keycloak. Apps never hold provider API keys
+     (access_apps_hold_provider_keys: false); only the gateway does.
+   - Roles:
+       user      use models, upload data
+       banker    use models, upload data, has a private space
+       reviewer  use models, upload data, review data, reveal masked values
+       auditor   view audit only (no model use)
+       hr        view usage dashboard only (no model use)
+   - Private space: data class banker_private, owner_only by default,
+     a banker may share a single page with their team, never leaves the
+     bank, never used to train others.
+
+5) audit.yml               ConfigMap: iis-policy-audit
+   - Every request produces one record with at least these 9 fields:
+     timestamp, caller, role, data_class, rails_fired, decision,
+     destination, tokens, latency_ms.
+
+6) data-gateway.yml        ConfigMap: iis-policy-data-gateway
+   - Fixed stage order:
+       sources    accepts pdf, xlsx, csv, crm, filings
+       screening  pii_detection, action tokenize, flag to review
+       review     needs can_review_data; decisions approve_tokenized,
+                  reject, add_rule; scopes uploads and flagged_requests
+       catalog    verified, keeps provenance and permissions
+   - Who can reveal a masked value: reviewer.
+
+7) app-contract.yml        ConfigMap: iis-policy-app-contract
+   - Rules every demo app must follow. Checked offline before an app is
+     added and again on the live cluster after.
+   - Required manifest fields: name, display_name, enabled, hostname_prefix,
+     port, roles, data_classes, reads_from, quotas, features.
+   - At least 1 role and 1 data class per app.
+   - Apps read only from approved_catalog.
+   - Settings named like api_key, secret, token, password, credential are rejected.
+   - Every model call is declared by capability and data class.
+   - Apps may only send traffic to namespaces: iis-gateway, iis-data, iis-identity.
+   - evidence_required: true (no app can opt out of being recorded).
+   - Live checks: namespace_exists, network_policy_blocks_other_egress,
+     registered_with_gateways, signin_client_exists,
+     no_secrets_with_provider_keys, pods_do_not_bypass_network_rules.
+
+
+2. WHERE THEY LAND ON THE CLUSTER
+---------------------------------
+Each file becomes a ConfigMap named  iis-policy-<file name without .yml>
+with the file contents under the key  policy.yml.
+The same 7 ConfigMaps are created in each namespace:
+
+  Namespace      Services that will mount them at /etc/iis-policy
+  -------------  ------------------------------------------------
+  iis-gateway    user-gateway, guardrails, router
+  iis-data       intake-agent, review-queue, approved-catalog
+  iis-evidence   evidence-api, audit-dashboard, hr-dashboard
+
+Labels on every ConfigMap:
+  iis.policy/kind     marks it as a policy ConfigMap
+  version             12-character checksum of all 7 files
+
+Total: 7 files x 3 namespaces = 21 ConfigMaps.
+
+
+3. COMMANDS
+-----------
+Check offline (no cluster needed):
+  ./iis check
+  ansible-playbook playbooks/41-policy-check.yml
+
+Apply to the cluster:
+  ansible-playbook playbooks/40-policy.yml
+
+List on the cluster (21 rows expected):
+  $OC get configmap -A -l iis.policy/kind
+
+Read one policy on the cluster:
+  $OC get configmap iis-policy-routing -n iis-gateway -o jsonpath='{.data.policy\.yml}'
+
+
+4. CURRENT STATE
+----------------
+- The 7 files are validated and applied by playbooks/40-policy.yml.
+- The 9 platform services have no container image chosen yet
+  (service_images in inventory/group_vars/all/platform.yml is empty),
+  so nothing reads the ConfigMaps today. The policy is in place and checked,
+  but not yet enforced.
+- To change policy: edit the file in platform/policy/, run the check, then
+  run 40-policy.yml again. The version label changes with the contents.

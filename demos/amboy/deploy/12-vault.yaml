@@ -1,0 +1,130 @@
+# Vault transit holds the key that makes the de-identification tokens (and lets a reviewer reverse them).
+# REAL MODE: file storage on a persistent volume, so the key and every token survive a restart.
+#   - The "setup" container next to Vault does the rest, and is safe to run again and again:
+#       first start  -> initializes Vault (one unseal key, one root token) and saves both on the volume,
+#                       turns on transit, creates the key, and makes the app token (the value of vault-root in amboy-creds)
+#       every start  -> unseals Vault with the saved key
+# The app namespace has no route to the Kubernetes API (network rules), so the keys stay on the volume instead of in a Secret.
+# That is fine for a demo and NOT a production pattern: production auto-unseals from a cloud KMS or an HSM.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: amboy-vault-config
+data:
+  vault.hcl: |
+    ui            = false
+    disable_mlock = true
+    api_addr      = "http://amboy-vault:8200"
+    default_lease_ttl = "87600h"
+    max_lease_ttl     = "87600h"
+    storage "file" {
+      path = "/vault/data/store"
+    }
+    listener "tcp" {
+      address     = "0.0.0.0:8200"
+      tls_disable = true
+    }
+  setup.sh: |
+    #!/bin/sh
+    umask 077
+    export VAULT_ADDR=http://127.0.0.1:8200
+    KEYS=/vault/data/keys
+    while true; do
+      STATUS=$(vault status 2>/dev/null || true)
+      if [ -n "$STATUS" ]; then
+        if echo "$STATUS" | grep -q '^Initialized *false'; then
+          vault operator init -key-shares=1 -key-threshold=1 > "$KEYS/init.txt" && {
+            awk '/Unseal Key 1:/{printf "%s", $4}' "$KEYS/init.txt" > "$KEYS/unseal-key"
+            awk '/Initial Root Token:/{printf "%s", $4}' "$KEYS/init.txt" > "$KEYS/root-token"
+            rm -f "$KEYS/init.txt"
+            echo "vault initialized"
+          }
+        fi
+        if echo "$STATUS" | grep -q '^Sealed *true' && [ -s "$KEYS/unseal-key" ]; then
+          vault operator unseal "$(cat "$KEYS/unseal-key")" >/dev/null 2>&1 && echo "vault unsealed"
+        fi
+        if [ -s "$KEYS/root-token" ] && vault status 2>/dev/null | grep -q '^Sealed *false'; then
+          if ! VAULT_TOKEN="$APP_TOKEN" vault token lookup >/dev/null 2>&1; then
+            export VAULT_TOKEN="$(cat "$KEYS/root-token")"
+            vault secrets list | grep -q '^transit/' || vault secrets enable -path=transit transit
+            vault read transit/keys/amboy-npi-tokenize >/dev/null 2>&1 || vault write -f transit/keys/amboy-npi-tokenize
+            printf 'path "transit/*" {\n  capabilities = ["create", "read", "update", "list"]\n}\n' | vault policy write amboy -
+            vault token create -id="$APP_TOKEN" -policy=amboy -orphan -ttl=87600h >/dev/null && echo "app token created; transit key ready"
+            unset VAULT_TOKEN
+          fi
+        fi
+      fi
+      sleep 5
+    done
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: amboy-vault-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: amboy-vault
+  labels: {app: amboy-vault}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}      # one volume, one pod at a time
+  selector: {matchLabels: {app: amboy-vault}}
+  template:
+    metadata: {labels: {app: amboy-vault}}
+    spec:
+      initContainers:
+        - name: folders
+          image: docker.io/hashicorp/vault:1.13.3
+          command: ["/bin/sh", "-c", "mkdir -p /vault/data/store /vault/data/keys"]
+          volumeMounts: [{name: data, mountPath: /vault/data}]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+      containers:
+        - name: vault
+          image: docker.io/hashicorp/vault:1.13.3
+          command: ["vault"]
+          args: ["server", "-config=/vault/userconfig/vault.hcl"]
+          ports: [{containerPort: 8200}]
+          env:
+            - {name: HOME, value: /tmp}
+          readinessProbe:       # ready only when initialized and unsealed
+            httpGet: {path: "/v1/sys/health", port: 8200}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /vault/userconfig}
+            - {name: data, mountPath: /vault/data}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+        - name: setup
+          image: docker.io/hashicorp/vault:1.13.3
+          command: ["/bin/sh", "/vault/userconfig/setup.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+            - name: APP_TOKEN
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: vault-root}}
+          volumeMounts:
+            - {name: config, mountPath: /vault/userconfig}
+            - {name: data, mountPath: /vault/data}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      volumes:
+        - name: config
+          configMap: {name: amboy-vault-config}
+        - name: data
+          persistentVolumeClaim: {claimName: amboy-vault-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-vault
+spec:
+  selector: {app: amboy-vault}
+  ports: [{port: 8200, targetPort: 8200}]

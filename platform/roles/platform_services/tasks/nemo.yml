@@ -1,0 +1,96 @@
+---
+# NeMo Guardrails (Red Hat OpenShift AI, TrustyAI operator): the guardrail plane's supported engine.
+# The guardrails service sends the checks that policy/guardrails.yml marks "engine: nemo" to it. If the operator or the
+# service is missing, this file sets an empty address and the service runs on its own rules, so nothing here can stop
+# the platform from building.
+- name: Look for the NeMo Guardrails resource type that the TrustyAI operator provides
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: nemoguardrails.trustyai.opendatahub.io
+  register: _nemo_crd
+
+- name: Say when NeMo Guardrails is not available
+  ansible.builtin.debug:
+    msg: "The TrustyAI operator does not provide NemoGuardrails on this cluster, so the guardrails service uses its own rules only."
+  when: _nemo_crd.resources | length == 0
+
+- name: Deploy NeMo Guardrails
+  when: _nemo_crd.resources | length > 0
+  block:
+    - name: Put the NeMo configuration in a ConfigMap
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata: {name: iis-nemo-config, namespace: iis-gateway}
+          data:
+            config.yaml: "{{ lookup('ansible.builtin.file', project_dir ~ '/services/nemo/config.yaml') }}"
+            rails.co: "# No custom flows: only the built-in detectors are used.\n"
+
+    - name: Create the NeMo Guardrails service
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: trustyai.opendatahub.io/v1alpha1
+          kind: NemoGuardrails
+          metadata:
+            name: iis-nemo
+            namespace: iis-gateway
+            # Only the guardrails service inside the cluster calls it, over the cluster network.
+            annotations: {security.opendatahub.io/enable-auth: "false"}
+          spec:
+            nemoConfigs:
+              - name: iis
+                configMaps: [iis-nemo-config]
+
+    - name: Wait for NeMo Guardrails to be ready
+      kubernetes.core.k8s_info:
+        api_version: trustyai.opendatahub.io/v1alpha1
+        kind: NemoGuardrails
+        name: iis-nemo
+        namespace: iis-gateway
+      register: _nemo_cr
+      until: _nemo_cr.resources | length > 0 and (_nemo_cr.resources[0].status.phase | default('')) == 'Ready'
+      retries: 36
+      delay: 10
+      failed_when: false
+
+    - name: Find the cluster service the operator made
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Service
+        name: iis-nemo
+        namespace: iis-gateway
+      register: _nemo_svc
+
+    # The operator makes a public route for the service and recreates it if it is deleted, so the pod is closed to
+    # everything except the guardrails service instead. The route then reaches nothing.
+    - name: Let only the guardrails service reach NeMo
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata: {name: iis-nemo-only-from-guardrails, namespace: iis-gateway}
+          spec:
+            podSelector: {matchLabels: {"app.kubernetes.io/name": iis-nemo}}
+            policyTypes: [Ingress]
+            ingress:
+              - from: [{podSelector: {matchLabels: {app: guardrails}}}]
+
+    - name: Work out the address the guardrails service should call
+      ansible.builtin.set_fact:
+        _nemo_port: "{{ _nemo_svc.resources[0].spec.ports[0].port }}"
+      when: _nemo_svc.resources | length > 0 and (_nemo_cr.resources | default([])) | length > 0
+
+    - name: Say what was found
+      ansible.builtin.debug:
+        msg: >-
+          NeMo Guardrails phase: {{ (_nemo_cr.resources | default([{}]))[0].status.phase | default('unknown') }};
+          service port: {{ _nemo_port | default('not found') }}.
+
+- name: Tell the guardrails service where NeMo is
+  ansible.builtin.set_fact:
+    nemo_env: >-
+      {{ [{'name': 'NEMO_URL', 'value': ('https' if (_nemo_port | default(0) | int) == 8443 else 'http') ~ '://iis-nemo.iis-gateway.svc:' ~ _nemo_port},
+          {'name': 'NEMO_CONFIG_ID', 'value': 'iis'}]
+         if (_nemo_port is defined and (_nemo_cr.resources[0].status.phase | default('')) == 'Ready') else [] }}

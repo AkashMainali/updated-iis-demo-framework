@@ -1,0 +1,25 @@
+# One-off: compile the NPI-tagger pipeline and upload it to the pipeline server, then make sure the experiment exists.
+# Retries until the server is up. To upload a new version after changing the pipeline code, delete this job and run
+# app-add again. The settings secret tells the task pods where Amboy's database, store and model are.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: amboy-pipeline-upload, namespace: iis-app-amboy-ci}
+spec:
+  backoffLimit: 30
+  template:
+    metadata: {labels: {app: amboy-pipeline-upload}}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: amboy-pipeline
+      containers:
+        - name: upload
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+          imagePullPolicy: Always
+          command: ["python", "-m", "app.pipeline.compile"]
+          env:
+            - {name: AMBOY_IMAGE, value: "image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest"}
+            - {name: AMBOY_TRAIN_ENV_SECRET, value: amboy-train-env}
+            - {name: DSP_HOST, value: "https://ds-pipeline-amboy-dsp.iis-app-amboy-ci.svc:8443"}
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "1", memory: 2Gi}

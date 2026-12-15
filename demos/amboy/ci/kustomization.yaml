@@ -1,0 +1,21 @@
+# Amboy's pipelines and dashboard, in their own namespace (iis-app-amboy-ci). That namespace is deliberately outside the
+# app's locked-down network rules, because OpenShift Pipelines and the Grafana datasource need to reach the Kubernetes
+# API and the app's services. Every object names its namespace, so this folder is applied as it is.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs: {app.kubernetes.io/part-of: amboy, demo: amboy}
+    includeSelectors: false
+resources:
+  - rbac.yaml
+  - pipelines.yaml
+  - redeploy-pipeline.yaml
+  - grafana.yaml
+  - dsp-storage.yaml
+  - dspa.yaml
+  - pipeline-upload-job.yaml
+configMapGenerator:
+  - name: amboy-grafana-dashboards
+    namespace: iis-app-amboy-ci
+    files: [grafana/dashboard.json]
+    options: {disableNameSuffixHash: true}

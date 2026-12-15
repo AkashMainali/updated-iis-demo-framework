@@ -15,7 +15,7 @@ from app.pipeline.npi_tagger_pipeline import npi_tagger
 
 NAME = "amboy-npi-tagger"
 OUT = "/tmp/amboy_npi_tagger.yaml"
-HOST = os.environ.get("DSP_HOST", "https://ds-pipeline-amboy-dsp.iis-ai-ai.svc:8443")
+HOST = os.environ.get("DSP_HOST", "https://ds-pipeline-amboy-dsp.iis-app-amboy-ci.svc:8443")
 TOKEN = open("/var/run/secrets/kubernetes.io/serviceaccount/token").read().strip()
 CA = "/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt"
 

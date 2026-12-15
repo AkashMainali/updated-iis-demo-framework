@@ -1,5 +1,9 @@
 ---
-# Deploys the shared gateway services that have an image set in service_images. Others are listed and skipped.
+# Builds the platform's own services from services/, then deploys the ones that have an image set in service_images.
+# Others are listed and skipped.
+- name: Build the services that have source
+  ansible.builtin.import_playbook: service-build.yml
+
 - name: Deploy the shared gateway services
   hosts: localhost
   gather_facts: false

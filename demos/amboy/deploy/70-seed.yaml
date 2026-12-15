@@ -1,0 +1,58 @@
+# One-off, repeatable: generates the two synthetic reports (fixed random seed) and puts them in the raw bucket,
+# so the app opens with data to ingest. Safe to run again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: amboy-seed
+spec:
+  backoffLimit: 20
+  template:
+    metadata: {labels: {app: amboy-seed}}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: amboy
+      containers:
+        - name: seed
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+          env:
+            - {name: AMBOY_ROLE, value: "seed"}
+            - {name: AMBOY_S3_ENDPOINT, value: "http://amboy-minio:9000"}
+            - name: AMBOY_S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+            - name: AMBOY_S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+---
+# The same job as a template that never runs by itself (suspended). The "amboy-governance" pipeline starts a fresh
+# copy with: oc create job <name> --from=cronjob/amboy-seed-template
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: amboy-seed-template
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      ttlSecondsAfterFinished: 600
+      template:
+        metadata: {labels: {app: amboy-seed}}
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: amboy
+          containers:
+            - name: seed
+              image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+              env:
+                - {name: AMBOY_ROLE, value: "seed"}
+                - {name: AMBOY_S3_ENDPOINT, value: "http://amboy-minio:9000"}
+                - name: AMBOY_S3_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+                - name: AMBOY_S3_SECRET_KEY
+                  valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {cpu: 500m, memory: 512Mi}

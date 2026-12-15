@@ -92,17 +92,19 @@ function Movers({ metrics }: { metrics: DocMetric[] }) {
     .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
   if (!rows.length) return <p className="text-slate text-[13px]">No percentage changes to chart.</p>;
   const maxAbs = Math.max(...rows.map((r) => Math.abs(r.d)), 1);
-  const W = 520, mid = 250, span = 210, H = 28;
+  // Metric names get their own column (x 0-150); bars and value labels live to the right, so they cannot collide.
+  const W = 560, mid = 355, span = 135, H = 28;
   return (
     <svg viewBox={`0 0 ${W} ${rows.length * H + 12}`} className="w-full" role="img" aria-label="Percentage change by metric">
       <line x1={mid} y1="4" x2={mid} y2={rows.length * H + 4} stroke="#cbd5e1" />
+      <line x1={160} y1={rows.length * H + 6} x2={W - 6} y2={rows.length * H + 6} stroke="#eef1f6" />
       {rows.map((r, i) => {
         const y = i * H + 8, len = (Math.abs(r.d) / maxAbs) * span;
         const up = r.d > 0, color = up ? "#0E7C86" : "#C0392B";
         const x = up ? mid : mid - len;
         return (
           <g key={r.label + i}>
-            <text x={mid - span - 6} y={y + 13} fontSize="11" fill="#14193D" textAnchor="start">{r.label.slice(0, 24)}</text>
+            <text x={0} y={y + 12} fontSize="11.5" fill="#14193D" textAnchor="start">{r.label.slice(0, 24)}</text>
             <rect x={x} y={y} width={len} height={16} rx="3" fill={color} />
             <text x={up ? x + len + 5 : x - 5} y={y + 13} fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="700" fill={color} textAnchor={up ? "start" : "end"}>
               {r.d > 0 ? "+" : ""}{r.d}%
@@ -115,21 +117,20 @@ function Movers({ metrics }: { metrics: DocMetric[] }) {
 }
 
 function GroupedBars({ metrics }: { metrics: DocMetric[] }) {
-  const H = 46, X0 = 175, SPAN = 290;
+  const H = 46, X0 = 175, SPAN = 250;
   return (
     <svg viewBox={`0 0 520 ${metrics.length * H + 12}`} className="w-full" role="img" aria-label="Document A versus B bars">
       {metrics.map((m, i) => {
         const y = i * H + 8;
         const max = Math.max(Math.abs(m.a), Math.abs(m.b), 1);
         const wa = (Math.abs(m.a) / max) * SPAN, wb = (Math.abs(m.b) / max) * SPAN;
-        const u = m.unit || "";
         return (
           <g key={m.label + i}>
             <text x={10} y={y + 16} fontSize="11" fill="#14193D">{m.label.slice(0, 26)}</text>
             <rect x={X0} y={y} width={wa} height={14} rx="3" fill="#CADCFC" />
-            <text x={X0 + wa + 5} y={y + 11} fontSize="10" fontFamily="ui-monospace, monospace" fill="#1E2761">{m.a}{u}</text>
+            <text x={X0 + wa + 5} y={y + 11} fontSize="10" fontFamily="ui-monospace, monospace" fill="#1E2761">{fmtVal(m.a, m.unit)}</text>
             <rect x={X0} y={y + 18} width={wb} height={14} rx="3" fill="#0E7C86" />
-            <text x={X0 + wb + 5} y={y + 29} fontSize="10" fontFamily="ui-monospace, monospace" fill="#0E7C86">{m.b}{u}</text>
+            <text x={X0 + wb + 5} y={y + 29} fontSize="10" fontFamily="ui-monospace, monospace" fill="#0E7C86">{fmtVal(m.b, m.unit)}</text>
           </g>
         );
       })}

@@ -1,0 +1,226 @@
+---
+# The model that runs inside OpenShift AI: a Granite model served on the cluster with OpenShift AI's own serving stack
+# (an LLMInferenceService), on CPU or on a GPU (local_model_mode). Same name either way, so nothing else changes. Its prompts never leave the cluster. It is registered in MaaS next to Claude, so
+# MaaS counts its tokens and enforces its own limit, and the router sends internal and restricted data to it.
+- name: Check the mode
+  ansible.builtin.assert:
+    that: local_model_mode in ['cpu', 'gpu']
+    fail_msg: "local_model_mode must be cpu or gpu (inventory/group_vars/all/platform.yml)."
+
+- name: Check a GPU exists when the mode is gpu
+  ansible.builtin.assert:
+    that: gpu_enabled | bool
+    fail_msg: >-
+      local_model_mode is gpu, but gpu_enabled is false in inventory/group_vars/all/vars.yml. Set it to true, then run
+      playbooks/10-cluster.yml (adds the GPU machine pool) and playbooks/20-gpu.yml (installs the NVIDIA operators). The
+      account needs the "Running On-Demand G and VT instances" quota (at least {{ gpu_vcpus }} vCPUs).
+  when: local_model_mode == 'gpu'
+
+- name: Read the nodes before starting a model on the cluster
+  kubernetes.core.k8s_info:
+    kind: Node
+  register: _lm_nodes
+  when: local_model_mode == 'cpu'
+
+# A model pod that starves a control-plane node takes the node out. Do not add load while a node is already unhealthy.
+- name: Stop when a node is not Ready
+  ansible.builtin.assert:
+    that: >-
+      _lm_nodes.resources | map(attribute='status.conditions') | map('selectattr', 'type', 'equalto', 'Ready')
+      | map('first') | map(attribute='status') | unique | list == ['True']
+    fail_msg: "A node is not Ready (oc get nodes). Fix that first; starting a model now would add load to a struggling cluster."
+  when: local_model_mode == 'cpu'
+
+- name: Stop when the dedicated CPU node does not exist yet
+  ansible.builtin.assert:
+    that: _lm_nodes.resources | selectattr('metadata.labels', 'contains', 'node-role.kubernetes.io/cpu-model') | list | length > 0
+    fail_msg: "cpu_model_node_enabled is true but there is no cpu-model node. Run playbooks/34-cpu-model-node.yml first."
+  when: local_model_mode == 'cpu' and (cpu_model_node_enabled | bool)
+
+- name: Find the serving configurations this OpenShift AI release ships
+  kubernetes.core.k8s_info:
+    api_version: serving.kserve.io/v1alpha2
+    kind: LLMInferenceServiceConfig
+    namespace: redhat-ods-applications
+  register: _lm_configs
+
+# This release (OpenShift AI 3.5.x) ships one serving template, the plain llm-template, and it starts vLLM from a script that
+# reads VLLM_ADDITIONAL_ARGS. There is no -cpu template, so CPU mode uses the same template and swaps in Red Hat's CPU image
+# below. If a later release adds a template for the mode, set local_model_config in platform.yml to its exact name.
+- name: Pick the configuration for the mode
+  ansible.builtin.set_fact:
+    _lm_names: "{{ _lm_configs.resources | map(attribute='metadata.name') | list | sort }}"
+    _lm_config: >-
+      {{ local_model_config if local_model_config != '' else
+      (_lm_configs.resources | map(attribute='metadata.name') | select('match', '.*llm-template$') | sort | last | default('')) }}
+
+- name: Stop when this release has no configuration for the mode
+  ansible.builtin.fail:
+    msg: >-
+      No serving configuration found for mode {{ local_model_mode }}. This release has: {{ _lm_names | join(', ') }}.
+      Set local_model_config in inventory/group_vars/all/platform.yml to the right one.
+  when: _lm_config == ''
+
+- name: Create the model namespace
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata: {name: "{{ maas_model_namespace }}", labels: {istio-injection: enabled}}
+
+- name: Work out where the model runs and how big it is
+  ansible.builtin.set_fact:
+    _lm_dedicated: "{{ local_model_mode == 'cpu' and (cpu_model_node_enabled | bool) }}"
+
+- name: Size the model server for the mode
+  ansible.builtin.set_fact:
+    _lm_resources: >-
+      {{ {'limits': {'cpu': local_model_gpu_cpu_limit, 'memory': local_model_gpu_memory_limit, 'nvidia.com/gpu': '1'},
+      'requests': {'cpu': local_model_gpu_cpu_request, 'memory': local_model_gpu_memory_request, 'nvidia.com/gpu': '1'}}
+      if local_model_mode == 'gpu' else
+      {'limits': {'cpu': local_model_node_cpu_limit, 'memory': local_model_node_memory_limit},
+      'requests': {'cpu': local_model_node_cpu_request, 'memory': local_model_node_memory_request}}
+      if _lm_dedicated | bool else
+      {'limits': {'cpu': local_model_cpu_limit, 'memory': local_model_memory_limit},
+      'requests': {'cpu': local_model_cpu_request, 'memory': local_model_memory_request}} }}
+    _lm_source: >-
+      {{ local_model_gpu_source if local_model_mode == 'gpu' else
+      local_model_node_source if _lm_dedicated | bool else local_model_cpu_source }}
+    _lm_kvcache: "{{ local_model_node_kvcache if _lm_dedicated | bool else local_model_cpu_kvcache }}"
+    _lm_tolerations: >-
+      {{ [{'key': 'nvidia.com/gpu', 'operator': 'Exists', 'effect': 'NoSchedule'}] if local_model_mode == 'gpu' else
+      [{'key': 'iis-cpu-model', 'operator': 'Exists', 'effect': 'NoSchedule'}] if _lm_dedicated | bool else [] }}
+    _lm_node_selector: "{{ {'node-role.kubernetes.io/cpu-model': ''} if _lm_dedicated | bool else {} }}"
+
+# CPU mode: Red Hat's CPU build of vLLM (the same image the tokenizer helper uses), with its CPU settings. The environment list
+# repeats the template's three values because a list given here replaces the template's list.
+- name: Describe the model container for the mode
+  ansible.builtin.set_fact:
+    _lm_container: >-
+      {{ {'name': 'main', 'resources': _lm_resources} | combine({'image': local_model_cpu_image,
+      'env': [{'name': 'HOME', 'value': '/home'}, {'name': 'VLLM_LOGGING_LEVEL', 'value': 'INFO'},
+      {'name': 'HF_HUB_CACHE', 'value': '/models'},
+      {'name': 'VLLM_CPU_KVCACHE_SPACE', 'value': _lm_kvcache | string},
+      {'name': 'LD_PRELOAD', 'value': '/usr/lib64/libomp.so'},
+      {'name': 'VLLM_ADDITIONAL_ARGS', 'value': local_model_cpu_args}]}
+      if local_model_mode == 'cpu' else {}) }}
+
+- name: Serve the model in the chosen mode
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: serving.kserve.io/v1alpha2
+      kind: LLMInferenceService
+      metadata: {name: "{{ local_model_name }}", namespace: "{{ maas_model_namespace }}"}
+      spec:
+        baseRefs: [{name: "{{ _lm_config }}"}]
+        model: {uri: "hf://{{ _lm_source }}", name: "{{ local_model_name }}"}
+        replicas: 1
+        # The route must attach to the MaaS gateway (36-maas-gateway.yml). The OpenShift AI default, openshift-ai-inference, does not exist here.
+        router: {scheduler: {}, route: {}, gateway: {refs: [{name: maas-default-gateway, namespace: openshift-ingress}]}}
+        template:
+          containers:
+            - "{{ _lm_container }}"
+          tolerations: "{{ _lm_tolerations }}"
+          nodeSelector: "{{ _lm_node_selector }}"
+
+# The first start downloads the model and loads it on CPU, which takes several minutes.
+- name: Wait for the model to be ready
+  kubernetes.core.k8s_info:
+    api_version: serving.kserve.io/v1alpha2
+    kind: LLMInferenceService
+    name: "{{ local_model_name }}"
+    namespace: "{{ maas_model_namespace }}"
+  register: _lm_state
+  until: >-
+    (_lm_state.resources | default([])) | length > 0 and
+    ((_lm_state.resources | default([]))[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Ready')
+    | selectattr('status', 'equalto', 'True') | list | length > 0)
+  retries: 60
+  delay: 20
+  failed_when: false
+
+- name: Work out whether the model is ready
+  ansible.builtin.set_fact:
+    _lm_ready: >-
+      {{ (_lm_state.resources | default([])) | length > 0 and
+      ((_lm_state.resources | default([]))[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Ready')
+      | selectattr('status', 'equalto', 'True') | list | length > 0) }}
+
+- name: Say where the model stands
+  ansible.builtin.debug:
+    msg: >-
+      {{ local_model_name }} ({{ local_model_mode }} mode) is {{ 'ready' if _lm_ready | bool else 'not ready yet' }}.
+      {{ '' if _lm_ready | bool else 'Read oc -n ' ~ maas_model_namespace ~ ' get pods and describe the model pod.' }}
+
+- name: Add the model to the MaaS catalog
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: maas.opendatahub.io/v1alpha1
+      kind: MaaSModelRef
+      metadata: {name: "{{ local_model_name }}", namespace: "{{ maas_model_namespace }}"}
+      spec:
+        modelRef: {kind: LLMInferenceService, name: "{{ local_model_name }}"}
+
+- name: Allow the user gateway's identity to use it
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: maas.opendatahub.io/v1alpha1
+      kind: MaaSAuthPolicy
+      metadata: {name: "{{ local_model_name }}-access", namespace: models-as-a-service}
+      spec:
+        modelRefs: [{name: "{{ local_model_name }}", namespace: "{{ maas_model_namespace }}"}]
+        subjects: {users: ["{{ maas_client_user }}"]}
+
+- name: Give it its own token limit
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: maas.opendatahub.io/v1alpha1
+      kind: MaaSSubscription
+      metadata: {name: "{{ local_model_name }}-subscription", namespace: models-as-a-service}
+      spec:
+        owner: {users: ["{{ maas_client_user }}"]}
+        modelRefs:
+          - name: "{{ local_model_name }}"
+            namespace: "{{ maas_model_namespace }}"
+            tokenRateLimits: [{limit: "{{ local_model_token_limit | int }}", window: "{{ maas_token_window }}"}]
+
+- name: Wait for the MaaS entry to be ready
+  kubernetes.core.k8s_info:
+    api_version: maas.opendatahub.io/v1alpha1
+    kind: MaaSModelRef
+    name: "{{ local_model_name }}"
+    namespace: "{{ maas_model_namespace }}"
+  register: _lm_ref
+  until: (_lm_ref.resources | default([])) | length > 0 and ((_lm_ref.resources | default([]))[0].status.phase | default('')) == 'Ready'
+  retries: 18
+  delay: 10
+  failed_when: false
+
+- name: Get the MaaS key for the local model and test it
+  ansible.builtin.include_tasks: key.yml
+  vars:
+    _key_secret: iis-maas-key-local
+    _key_subscription: "{{ local_model_name }}-subscription"
+    _key_label: iis-user-gateway-local
+
+- name: Send one small test request to the local model through MaaS
+  ansible.builtin.uri:
+    url: "https://{{ maas_host }}/{{ maas_model_namespace }}/{{ local_model_name }}/v1/chat/completions"
+    method: POST
+    headers: {Authorization: "Bearer {{ _maas_keyread.resources[0].data.key | b64decode }}"}
+    body_format: json
+    body:
+      model: "{{ local_model_name }}"
+      max_tokens: 16
+      messages: [{role: user, content: "Reply with the single word: ready"}]
+    validate_certs: false
+    timeout: 300
+    status_code: [200, 400, 401, 403, 404, 429, 500, 502, 503]
+  register: _lm_test
+  no_log: true
+
+- name: Report the local model test
+  ansible.builtin.debug:
+    msg: >-
+      Local model test returned HTTP {{ _lm_test.status }}. 200: the on-cluster model answered through MaaS.
+      503 or 404 soon after start: the model is still loading, wait and re-run. Other codes: send me the status.

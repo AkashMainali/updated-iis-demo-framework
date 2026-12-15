@@ -1,0 +1,83 @@
+---
+# Build the platform's own services on the cluster from services/<name>/ (a Dockerfile build), the same way an app is built.
+#   ansible-playbook playbooks/service-build.yml                      builds every service that has a folder in services/
+#   ansible-playbook playbooks/service-build.yml -e service=user-gateway
+# 50-services.yml runs this first, so a normal build needs no separate step.
+- name: Build the platform services that have source in services/
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  vars:
+    services_dir: "{{ project_dir }}/services"
+  tasks:
+    - name: Find the services that have a Dockerfile
+      ansible.builtin.find:
+        paths: "{{ services_dir }}"
+        patterns: Dockerfile
+        recurse: true
+        depth: 2
+      register: _found
+
+    - name: Pick the services to build
+      ansible.builtin.set_fact:
+        _all_services: "{{ _found.files | map(attribute='path') | map('dirname') | map('basename') | sort | list }}"
+
+    - name: Narrow to one service when asked
+      ansible.builtin.set_fact:
+        _to_build: "{{ [service] if (service | default('') | length > 0) else _all_services }}"
+
+    - name: Create the build namespace
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ build_namespace }}"
+            labels: {app.kubernetes.io/part-of: iis-ai-demo-framework}
+
+    - name: Create the image stream and build config for each service
+      kubernetes.core.k8s:
+        definition:
+          - apiVersion: image.openshift.io/v1
+            kind: ImageStream
+            metadata: {name: "{{ item }}", namespace: "{{ build_namespace }}"}
+          - apiVersion: build.openshift.io/v1
+            kind: BuildConfig
+            metadata: {name: "{{ item }}", namespace: "{{ build_namespace }}"}
+            spec:
+              source: {type: Binary}
+              strategy:
+                type: Docker
+                dockerStrategy: {}
+              output:
+                to: {kind: ImageStreamTag, name: "{{ item }}:latest"}
+      loop: "{{ _to_build }}"
+
+    - name: Let the gateway namespaces pull the images
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: "pull-{{ item }}"
+            namespace: "{{ build_namespace }}"
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:image-puller"}
+          subjects:
+            - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:{{ item }}"}
+      loop: "{{ policy_namespaces }}"
+
+    - name: Upload the source and build each service (waits for the result)
+      ansible.builtin.command:
+        argv:
+          - "{{ ocp_bin_dir }}/oc"
+          - start-build
+          - "{{ item }}"
+          - "--from-dir={{ services_dir }}/{{ item }}"
+          - "--namespace={{ build_namespace }}"
+          - --follow
+          - --wait
+      loop: "{{ _to_build }}"
+      register: _build
+      changed_when: true

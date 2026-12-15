@@ -12,6 +12,8 @@ import type { ReactNode } from "react";
 
 function Protected({ children }: { children: ReactNode }) {
   const authed = useAuth((s) => s.authenticated);
+  const initializing = useAuth((s) => s.initializing);
+  if (initializing) return null;                            // reading the sign-in result
   if (!authed) return <Navigate to="/signin" replace />;   // TC-46
   return <Layout>{children}</Layout>;
 }

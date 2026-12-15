@@ -1,0 +1,62 @@
+# The privacy boundary: de-identifies uploads and tokenizes before anything leaves.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: amboy-deid-gateway
+  labels: {app: amboy-deid-gateway}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: amboy-deid-gateway}}
+  template:
+    metadata: {labels: {app: amboy-deid-gateway}}
+    spec:
+      serviceAccountName: amboy
+      containers:
+        - name: deid-gateway
+          image: image-registry.openshift-image-registry.svc:5000/iis-build/amboy:latest
+          imagePullPolicy: Always
+          env:
+            - {name: AMBOY_ROLE, value: "deid_gateway"}
+            - {name: PORT, value: "8080"}
+            # No internet from this namespace: use the models baked into the image and skip the update check.
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: TRANSFORMERS_OFFLINE, value: "1"}
+            - {name: AMBOY_PG_HOST, value: "amboy-postgres"}
+            - {name: AMBOY_PG_DB, value: "amboy"}
+            - {name: AMBOY_PG_USER, value: "amboy"}
+            - name: AMBOY_PG_PASSWORD
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: pg}}
+            - {name: AMBOY_S3_ENDPOINT, value: "http://amboy-minio:9000"}
+            - name: AMBOY_S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-user}}
+            - name: AMBOY_S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: s3-pass}}
+            - {name: AMBOY_VAULT_ADDR, value: "http://amboy-vault:8200"}
+            - name: AMBOY_VAULT_TOKEN
+              valueFrom: {secretKeyRef: {name: amboy-creds, key: vault-root}}
+            - {name: AMBOY_PRESIDIO_ANALYZER_URL, value: "http://amboy-presidio-analyzer:3000"}
+            - {name: AMBOY_PRESIDIO_ANONYMIZER_URL, value: "http://amboy-presidio-anonymizer:3000"}
+            - {name: AMBOY_PII_MODEL_URL, value: "http://amboy-pii-model:8080"}
+            - {name: AMBOY_METRICS_ENGINE_URL, value: "http://amboy-metrics-engine:8080"}
+            - {name: AMBOY_DEID_GATEWAY_URL, value: "http://amboy-deid-gateway:8080"}
+            - {name: AMBOY_COMPARE_AGENT_URL, value: "http://amboy-compare-agent:8080"}
+            - {name: AMBOY_KEYCLOAK_URL, value: "http://iis-keycloak-service.iis-identity.svc:8080"}
+            - {name: AMBOY_KEYCLOAK_REALM, value: "iis"}
+            - {name: AMBOY_NPI_REVEAL_ROLE, value: "reviewer"}
+            - {name: AMBOY_AUTH_DEV_MODE, value: "0"}   # the reveal check verifies the Keycloak token
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 250m, memory: 768Mi}
+            limits: {cpu: "1", memory: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amboy-deid-gateway
+spec:
+  selector: {app: amboy-deid-gateway}
+  ports: [{port: 8080, targetPort: 8080}]

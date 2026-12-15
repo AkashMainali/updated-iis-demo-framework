@@ -1,0 +1,90 @@
+---
+# One check round: approve what may be approved, then see whether the cluster is clean. While the API server rolls out
+# a new revision it can fail to answer for a moment, so a failed read is not an error: it only means "not settled yet".
+- name: Check once
+  block:
+    - name: Read the nodes
+      kubernetes.core.k8s_info:
+        kind: Node
+      register: _nc_nodes
+
+    - name: Read the certificate requests
+      kubernetes.core.k8s_info:
+        api_version: certificates.k8s.io/v1
+        kind: CertificateSigningRequest
+      register: _nc_csrs
+
+    - name: Sort the waiting requests into approve and leave alone
+      vars:
+        _waiting: "{{ _nc_csrs.resources | selectattr('status.conditions', 'undefined') | list }}"
+        _known: >-
+          {{ [ocp_node_certs_bootstrapper]
+             + (_nc_nodes.resources | map(attribute='metadata.name') | map('regex_replace', '^', 'system:node:') | list) }}
+      ansible.builtin.set_fact:
+        _nc_approve: >-
+          {{ _waiting | selectattr('spec.signerName', 'in', ocp_node_certs_signers)
+             | selectattr('spec.username', 'in', _known) | map(attribute='metadata.name') | list }}
+        _nc_leave: >-
+          {{ _waiting | rejectattr('spec.signerName', 'in', ocp_node_certs_signers) | map(attribute='metadata.name') | list
+             + _waiting | selectattr('spec.signerName', 'in', ocp_node_certs_signers)
+             | rejectattr('spec.username', 'in', _known) | map(attribute='metadata.name') | list }}
+
+    - name: Approve the requests that come from the node bootstrapper or from a known node
+      ansible.builtin.command:
+        argv: ["{{ ocp_bin_dir }}/oc", adm, certificate, approve, "{{ item }}"]
+      environment:
+        KUBECONFIG: "{{ kubeconfig_path }}"
+      loop: "{{ _nc_approve }}"
+      register: _nc_done
+      changed_when: "'approved' in _nc_done.stdout"
+
+    - name: Warn about requests that were left alone
+      ansible.builtin.debug:
+        msg: "Left alone, approve by hand if you expect them: {{ _nc_leave | join(', ') }}"
+      when: _nc_leave | length > 0
+
+    - name: Read the cluster components
+      ansible.builtin.command:
+        argv: ["{{ ocp_bin_dir }}/oc", get, clusteroperators, --no-headers]
+      environment:
+        KUBECONFIG: "{{ kubeconfig_path }}"
+      register: _nc_co
+      changed_when: false
+
+    - name: Read the node states
+      ansible.builtin.command:
+        argv: ["{{ ocp_bin_dir }}/oc", get, nodes, --no-headers]
+      environment:
+        KUBECONFIG: "{{ kubeconfig_path }}"
+      register: _nc_nodelines
+      changed_when: false
+
+    - name: Work out what is not ready yet
+      ansible.builtin.set_fact:
+        _nc_unsettled: >-
+          {{ (_nc_co.stdout_lines | reject('search', ' True +False +False( |$)') | map('regex_replace', ' .*$', '')
+              | map('regex_replace', '^', 'component ') | list)
+             + (_nc_nodelines.stdout_lines | reject('search', '^[^ ]+ +Ready') | map('regex_replace', ' .*$', '')
+                | map('regex_replace', '^', 'node ') | list)
+             + (_nc_leave | map('regex_replace', '^', 'request ') | list) }}
+
+  rescue:
+    - name: Note that the API did not answer this round
+      ansible.builtin.set_fact:
+        _nc_approve: []
+        _nc_unsettled: ["the cluster API did not answer this round"]
+
+- name: Keep the running totals
+  ansible.builtin.set_fact:
+    _nc_approved_total: "{{ (_nc_approved_total | int) + (_nc_approve | length) }}"
+    _nc_quiet: "{{ ((_nc_quiet | int) + 1) if (_nc_unsettled | length == 0 and _nc_approve | length == 0) else 0 }}"
+
+- name: Decide whether the cluster has settled
+  ansible.builtin.set_fact:
+    _nc_settled: >-
+      {{ (_nc_quiet | int) >= (ocp_node_certs_quiet_rounds_after_approval if (_nc_approved_total | int) > 0 else 1) }}
+
+- name: Wait before the next round
+  ansible.builtin.wait_for:
+    timeout: "{{ ocp_node_certs_pause }}"
+  when: not _nc_settled

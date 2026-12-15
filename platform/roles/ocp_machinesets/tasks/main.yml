@@ -1,0 +1,94 @@
+---
+# Adds the compute pool (the GPU pool when gpu_enabled, the CPU-model node when cpu_model_node_enabled) after the install, with autoscaling,
+# as in ai-demo-stack-aws: compute pool in the first two zones, GPU pool in the first zone from zero nodes.
+- name: Read the cluster metadata
+  ansible.builtin.slurp:
+    src: "{{ cluster_dir }}/metadata.json"
+  register: _metadata
+
+- name: Remember the cluster id
+  ansible.builtin.set_fact:
+    infra_id: "{{ (_metadata.content | b64decode | from_json).infraID }}"
+
+- name: Read the existing MachineSets
+  kubernetes.core.k8s_info:
+    api_version: machine.openshift.io/v1beta1
+    kind: MachineSet
+    namespace: openshift-machine-api
+  register: _machinesets
+  until: _machinesets.resources | length > 0
+  retries: 30
+  delay: 10
+
+- name: Describe the pools
+  ansible.builtin.set_fact:
+    _pools: >-
+      {{ (
+        [{'role': 'compute', 'az': availability_zones[0], 'instance_type': compute_instance_type,
+          'replicas': compute_min_replicas | int, 'min': compute_min_replicas | int, 'max': compute_max_replicas | int,
+          'labels': {'node-role.kubernetes.io/compute': ''}},
+         {'role': 'compute', 'az': availability_zones[1], 'instance_type': compute_instance_type,
+          'replicas': compute_min_replicas | int, 'min': compute_min_replicas | int, 'max': compute_max_replicas | int,
+          'labels': {'node-role.kubernetes.io/compute': ''}}]
+        + ([{'role': 'gpu-demo', 'az': availability_zones[0], 'instance_type': gpu_instance_type,
+          'replicas': 0, 'min': 0, 'max': gpu_max_replicas | int,
+          'labels': {'node-role.kubernetes.io/gpu': '', 'nvidia.com/gpu.present': 'true'}}] if (gpu_enabled | bool) else [])
+        + ([{'role': 'cpu-model', 'az': availability_zones[0], 'instance_type': cpu_model_instance_type,
+          'replicas': 1, 'min': 0, 'max': 1,
+          'labels': {'node-role.kubernetes.io/cpu-model': ''},
+          'taints': [{'key': 'iis-cpu-model', 'value': 'true', 'effect': 'NoSchedule'}]}] if (cpu_model_node_enabled | bool) else [])
+      ) | selectattr('max', 'gt', 0) | list }}
+
+# Each new pool copies the provider settings (image, subnet, security group, instance profile, tags)
+# from the installer's worker MachineSet in the same zone, and changes only the instance type and disk.
+- name: Create the MachineSet for each pool
+  kubernetes.core.k8s:
+    template: machineset.yaml.j2
+  vars:
+    pool: "{{ item }}"
+    _base: >-
+      {{ (_machinesets.resources
+      | selectattr('spec.template.spec.providerSpec.value.placement.availabilityZone', 'equalto', item.az)
+      | list | first | default(_machinesets.resources[0])).spec.template.spec.providerSpec.value }}
+    _provider: >-
+      {{ _base | combine({'instanceType': item.instance_type,
+      'blockDevices': [{'ebs': {'volumeSize': node_root_volume_gb | int, 'volumeType': 'gp3', 'iops': 3000, 'encrypted': true}}]}) }}
+  loop: "{{ _pools }}"
+
+# MachineAutoscalers do nothing unless a ClusterAutoscaler exists, so create one.
+- name: Create the ClusterAutoscaler
+  when: _pools | length > 0
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: autoscaling.openshift.io/v1
+      kind: ClusterAutoscaler
+      metadata:
+        name: default
+      spec:
+        resourceLimits:
+          maxNodesTotal: "{{ autoscaler_max_nodes | int }}"
+        scaleDown:
+          enabled: true
+          delayAfterAdd: 10m
+          unneededTime: 5m
+
+- name: Create the MachineAutoscaler for each pool
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: autoscaling.openshift.io/v1beta1
+      kind: MachineAutoscaler
+      metadata:
+        name: "{{ infra_id }}-{{ item.role }}-{{ item.az }}"
+        namespace: openshift-machine-api
+      spec:
+        minReplicas: "{{ item.min }}"
+        maxReplicas: "{{ item.max }}"
+        scaleTargetRef:
+          apiVersion: machine.openshift.io/v1beta1
+          kind: MachineSet
+          name: "{{ infra_id }}-{{ item.role }}-{{ item.az }}"
+  loop: "{{ _pools }}"
+
+- name: Pools are defined
+  ansible.builtin.debug:
+    msg: "{{ _pools | map(attribute='role') | zip(_pools | map(attribute='az'), _pools | map(attribute='min'), _pools | map(attribute='max')) | map('join', ' ') | list }}"

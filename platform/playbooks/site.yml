@@ -1,5 +1,5 @@
 ---
-# Full build: single-node OpenShift on AWS, GPU support (only if gpu_enabled), OpenShift AI,
+# Full build: OpenShift on AWS (3 control-plane nodes, 2 workers, autoscaling pools), GPU stack (only if gpu_enabled), OpenShift AI,
 # the gateway policy from policy/, the platform (databases, sign-in), the shared services, and the apps.
 - name: Preflight
   ansible.builtin.import_playbook: 00-preflight.yml
@@ -12,6 +12,9 @@
 
 - name: OpenShift AI
   ansible.builtin.import_playbook: 30-openshift-ai.yml
+
+- name: Policy delivery from git (skipped unless policy_delivery is gitops)
+  ansible.builtin.import_playbook: 32-gitops.yml
 
 - name: Gateway policy
   ansible.builtin.import_playbook: 40-policy.yml

@@ -1,15 +1,27 @@
 ---
-# Stop or start the cluster's EC2 instance to save money when you are not using it.
+# Stop or start the cluster's EC2 instances to save money when you are not using it.
 #   ansible-playbook playbooks/power.yml -e power_state=stopped
 #   ansible-playbook playbooks/power.yml -e power_state=running
 # Stopped instances still cost for their disks, but not for compute.
-# Read Red Hat's graceful shutdown guidance first; do not stop a brand-new cluster
-# in its first day (certificate rotation).
-- name: Stop or start the cluster instance
+#
+# Starting also does what a restarted OpenShift cluster needs: its nodes ask for new certificates and nothing on this
+# cluster approves those requests, so the role ocp_node_certs approves the legitimate ones (from the node bootstrapper or
+# from a node that exists), then waits until the nodes are Ready and every cluster component is available. Without that
+# step the router stays down and the apps are unreachable. It changes nothing on a cluster that is already healthy, so
+# running this again is safe. Pass -e power_wait_for_cluster=false to start the instances and return at once.
+#
+# Stopping a young cluster is refused: its certificates rotate for the first time about a day after install, and a cluster
+# that is off at that moment can be hard to recover. Pass -e power_force=true if you accept that.
+- name: Stop or start the cluster instances
   hosts: localhost
   gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
   vars:
     power_state: ""
+    power_force: false
+    power_wait_for_cluster: true
+    power_min_age_hours: 25
   tasks:
     - name: Require power_state
       ansible.builtin.assert:
@@ -26,17 +38,62 @@
       ansible.builtin.set_fact:
         infra_id: "{{ (_metadata.content | b64decode | from_json).infraID }}"
 
+    - name: Build the instance filter
+      ansible.builtin.set_fact:
+        _filters: "{{ {'tag:kubernetes.io/cluster/' ~ infra_id: 'owned', 'instance-state-name': ['running', 'stopped', 'stopping', 'pending']} }}"
+
+    - name: Find the cluster instances
+      amazon.aws.ec2_instance_info:
+        region: "{{ aws_region }}"
+        filters: "{{ _filters }}"
+      register: _instances
+
+    - name: Stop if no cluster instance was found
+      ansible.builtin.assert:
+        that: _instances.instances | length > 0
+        fail_msg: "No instances tagged for cluster {{ infra_id }} in {{ aws_region }}. Check AWS_PROFILE and AWS_REGION."
+        quiet: true
+
+    - name: Check how old the cluster is before stopping it
+      when: power_state == 'stopped' and not (power_force | bool)
+      block:
+        - name: Read the cluster version
+          kubernetes.core.k8s_info:
+            api_version: config.openshift.io/v1
+            kind: ClusterVersion
+            name: version
+          register: _power_cv
+          failed_when: false
+
+        - name: Refuse to stop a cluster younger than the minimum age
+          vars:
+            _created: "{{ _power_cv.resources[0].metadata.creationTimestamp }}"
+            _age_hours: "{{ ((now(utc=true).replace(tzinfo=None) - (_created | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds() / 3600) | round(1) }}"
+          ansible.builtin.assert:
+            that: (_age_hours | float) >= (power_min_age_hours | float)
+            fail_msg: >-
+              The cluster is {{ _age_hours }} hours old. Stopping it before {{ power_min_age_hours }} hours can leave it unable
+              to recover when it starts again. Wait, or pass -e power_force=true.
+            quiet: true
+          when: (_power_cv.resources | default([])) | length > 0
+
     - name: Set the instance power state
       amazon.aws.ec2_instance:
         region: "{{ aws_region }}"
-        filters:
-          "tag:kubernetes.io/cluster/{{ infra_id }}": owned
-          instance-state-name: ["running", "stopped", "stopping", "pending"]
+        instance_ids: "{{ _instances.instances | map(attribute='instance_id') | list }}"
         state: "{{ power_state }}"
         wait: true
+        wait_timeout: 600
+
+    - name: Approve the node certificates and wait for the cluster to settle
+      ansible.builtin.include_role:
+        name: ocp_node_certs
+      when: power_state == 'running' and (power_wait_for_cluster | bool)
 
     - name: Next step
       ansible.builtin.debug:
         msg: >-
-          {{ 'Give the cluster 10 to 15 minutes to come back, then run playbooks/status.yml.'
-          if power_state == 'running' else 'Instance stopped.' }}
+          {{ 'The cluster is back. Run playbooks/status.yml to check it.'
+             if (power_state == 'running' and (power_wait_for_cluster | bool))
+             else ('Instances started. Give the cluster 10 to 15 minutes, then run this playbook again without power_wait_for_cluster=false.'
+                   if power_state == 'running' else 'Instances stopped.') }}

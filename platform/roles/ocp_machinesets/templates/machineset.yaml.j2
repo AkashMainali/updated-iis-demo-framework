@@ -1,0 +1,31 @@
+apiVersion: machine.openshift.io/v1beta1
+kind: MachineSet
+metadata:
+  name: {{ infra_id }}-{{ pool.role }}-{{ pool.az }}
+  namespace: openshift-machine-api
+  labels:
+    machine.openshift.io/cluster-api-cluster: {{ infra_id }}
+spec:
+  replicas: {{ pool.replicas }}
+  selector:
+    matchLabels:
+      machine.openshift.io/cluster-api-cluster: {{ infra_id }}
+      machine.openshift.io/cluster-api-machineset: {{ infra_id }}-{{ pool.role }}-{{ pool.az }}
+  template:
+    metadata:
+      labels:
+        machine.openshift.io/cluster-api-cluster: {{ infra_id }}
+        machine.openshift.io/cluster-api-machine-role: {{ pool.role }}
+        machine.openshift.io/cluster-api-machine-type: {{ pool.role }}
+        machine.openshift.io/cluster-api-machineset: {{ infra_id }}-{{ pool.role }}-{{ pool.az }}
+    spec:
+{% if pool.taints is defined %}
+      taints: {{ pool.taints | to_json }}
+{% endif %}
+      metadata:
+        labels:
+{% for k, v in pool.labels.items() %}
+          {{ k }}: {{ v | to_json }}
+{% endfor %}
+      providerSpec:
+        value: {{ _provider | to_json }}

@@ -1,0 +1,82 @@
+---
+- name: Install the Red Hat OpenShift GitOps operator
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata: {name: "{{ gitops_operator_package }}", namespace: openshift-operators}
+      spec:
+        name: "{{ gitops_operator_package }}"
+        channel: "{{ gitops_operator_channel }}"
+        source: "{{ gitops_operator_source }}"
+        sourceNamespace: openshift-marketplace
+        installPlanApproval: Automatic
+
+- name: Wait for the Argo CD instance the operator creates
+  kubernetes.core.k8s_info:
+    api_version: argoproj.io/v1beta1
+    kind: ArgoCD
+    name: openshift-gitops
+    namespace: "{{ gitops_argocd_namespace }}"
+  register: _gitops_argocd
+  until: (_gitops_argocd.resources | default([])) | selectattr('status.phase', 'defined') | selectattr('status.phase', 'equalto', 'Available') | list | length > 0
+  retries: "{{ gitops_wait_retries }}"
+  delay: "{{ gitops_wait_delay }}"
+  failed_when: false
+
+- name: Stop here if Argo CD did not come up
+  ansible.builtin.assert:
+    that: (_gitops_argocd.resources | default([])) | selectattr('status.phase', 'defined') | selectattr('status.phase', 'equalto', 'Available') | list | length > 0
+    fail_msg: >-
+      Argo CD is not Available yet. Check: oc -n openshift-operators get subscription {{ gitops_operator_package }} and
+      oc get csv -n openshift-operators. The package must be in the {{ gitops_operator_source }} catalog for this OpenShift version.
+    quiet: true
+
+- name: Set up the git server and seed the policy repository
+  ansible.builtin.import_tasks: git_server.yml
+
+- name: Push the policy files to the repository
+  ansible.builtin.include_tasks: push.yml
+
+- name: Tell Argo CD to keep the cluster equal to the repository
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      metadata:
+        name: "{{ gitops_app_name }}"
+        namespace: "{{ gitops_argocd_namespace }}"
+      spec:
+        project: default
+        source:
+          repoURL: "http://gitea.{{ gitops_git_namespace }}.svc.cluster.local:3000/{{ gitops_git_admin_user }}/{{ gitops_git_repo }}.git"
+          targetRevision: "{{ gitops_git_branch }}"
+          path: "{{ gitops_policy_path }}"
+          directory: {recurse: true}
+        destination:
+          server: https://kubernetes.default.svc
+        syncPolicy:
+          automated: {prune: true, selfHeal: true}
+
+- name: Wait for the first sync
+  kubernetes.core.k8s_info:
+    api_version: argoproj.io/v1alpha1
+    kind: Application
+    name: "{{ gitops_app_name }}"
+    namespace: "{{ gitops_argocd_namespace }}"
+  register: _gitops_app
+  until: >-
+    (_gitops_app.resources | default([])) | selectattr('status.sync.status', 'defined')
+    | selectattr('status.sync.status', 'equalto', 'Synced') | list | length > 0
+  retries: "{{ gitops_wait_retries }}"
+  delay: "{{ gitops_wait_delay }}"
+  failed_when: false
+
+- name: Report
+  vars:
+    _app: "{{ (_gitops_app.resources | default([{}])) | first | default({}) }}"
+  ansible.builtin.debug:
+    msg:
+      - "Argo CD application {{ gitops_app_name }}: sync {{ _app.get('status', {}).get('sync', {}).get('status', 'not reported yet') }}"
+      - "health {{ _app.get('status', {}).get('health', {}).get('status', 'not reported yet') }}"
+      - "Change a file in policy/, run 40-policy.yml, and Argo CD applies it. A hand edit of a policy ConfigMap is reverted."

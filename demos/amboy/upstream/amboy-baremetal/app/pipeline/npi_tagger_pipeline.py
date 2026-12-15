@@ -6,11 +6,17 @@ display-name) -> smoke. Components run on the amboy image; the deploy step runs 
 the `amboy` ServiceAccount (which holds the amboy-isvc-scaler Role)."""
 import os
 
-from kfp import dsl
+from kfp import dsl, kubernetes
 from kfp.dsl import Dataset, Input, Metrics, Model, Output
 
 IMAGE = os.environ.get(
     "AMBOY_IMAGE", "image-registry.openshift-image-registry.svc:5000/iis-ai-ai/amboy:latest")
+TRAIN_ENV_SECRET = os.environ.get("AMBOY_TRAIN_ENV_SECRET", "")
+TRAIN_ENV_KEYS = [
+    "AMBOY_PG_HOST", "AMBOY_PG_DB", "AMBOY_PG_USER", "AMBOY_PG_PASSWORD",
+    "AMBOY_S3_ENDPOINT", "AMBOY_S3_ACCESS_KEY", "AMBOY_S3_SECRET_KEY",
+    "AMBOY_PII_MODEL_URL", "AMBOY_ISVC_NAMESPACE", "HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE",
+]
 # Task pods run as the DSP runner SA (pipeline-runner-amboy-dsp); it is granted the
 # amboy-isvc-scaler Role so the deploy step can patch the KServe InferenceService.
 
@@ -154,3 +160,9 @@ def npi_tagger(epochs: int = 200, n_per_class: int = 120):
     # would skip them and leave serving unchanged.
     for task in (c, f, t, e, r, d, s):
         task.set_caching_options(enable_caching=False)
+        # Where the task pods find the database, object store and model service. They run in the pipelines
+        # namespace, so the settings come from a secret there (AMBOY_TRAIN_ENV_SECRET), not from image defaults.
+        if TRAIN_ENV_SECRET:
+            kubernetes.use_secret_as_env(
+                task, secret_name=TRAIN_ENV_SECRET,
+                secret_key_to_env={k: k for k in TRAIN_ENV_KEYS})

@@ -7,14 +7,20 @@ apps_domain: "apps.{{ cluster_name }}.{{ base_domain }}"
 
 # Namespaces that receive the policy files and the app registry, so every service reads the same rules.
 policy_namespaces: [iis-gateway, iis-data, iis-evidence]
+# How policy reaches the cluster: gitops (committed to git, applied by Argo CD; 32-gitops.yml installs it) or ansible (applied directly).
+policy_delivery: gitops
 
 # --- Databases (one for identity, one for the evidence plane and data gateway metadata) ---
 platform_postgres_image: registry.redhat.io/rhel9/postgresql-16:latest
 platform_postgres_storage: 10Gi
 
-# --- Identity (Keycloak through Red Hat build of Keycloak) ---
+# --- Identity (Keycloak) ---
+# The Red Hat build of Keycloak (rhbk-operator) is not in the OpenShift 5.0 Red Hat catalog (checked on the live cluster on
+# 2026-12-12), so this uses the community Keycloak operator, which creates the same k8s.keycloak.org resources.
+# When the Red Hat catalog offers rhbk-operator, set the package to rhbk-operator and the source to redhat-operators.
 identity_namespace: iis-identity
-identity_operator_package: rhbk-operator
+identity_operator_package: keycloak-operator
+identity_operator_source: community-operators
 identity_operator_channel: ""  # empty uses the package's default channel
 identity_realm: iis
 identity_hostname: "keycloak.{{ apps_domain }}"
@@ -28,33 +34,79 @@ identity_demo_users:
   - { username: avery, role: auditor }
   - { username: sam, role: hr }
 
+# --- Model provider behind the user gateway ---
+# The gateway holds the provider key; apps never do. Put the key in secrets/anthropic-api-key.txt (one line, mode 0600).
+# The model is set here, not by the apps. Anthropic's OpenAI-compatible endpoint is used so apps keep an OpenAI-style API.
+provider_destination: external-frontier   # the destination in policy/routing.yml that this provider serves
+# How the user gateway reaches the model. direct: the gateway holds the Anthropic key and calls Anthropic itself.
+# maas: the gateway calls Models-as-a-Service with its own MaaS key; MaaS holds the Anthropic key, counts tokens and
+# enforces the platform-wide limit. Needs playbooks/35, 36 and 37 to have run. Switching back is this one setting.
+inference_route: maas
+# Where MaaS answers. The host sits under the apps domain, so the wildcard DNS record covers it. The model name is what
+# callers put in the request, so it matches the provider model; the namespace is where the model is registered.
+maas_host: "maas.{{ apps_domain }}"
+maas_model_name: "{{ provider_model }}"
+maas_model_namespace: iis-models
+# The model served inside OpenShift AI (playbooks/38-local-model.yml). The gateway reaches it through MaaS.
+local_model_name: granite-local
+# cpu: runs on the existing nodes (slow, no extra cost, models of 1 to 3 billion parameters).
+# gpu: runs on an NVIDIA GPU (fast, costs about $0.53 an hour while the GPU node is up). Needs gpu_enabled: true in vars.yml,
+#      playbooks/10-cluster.yml and 20-gpu.yml, and the AWS quota for G and VT instances. Then run 38-local-model.yml again.
+local_model_mode: cpu
+local_model_cpu_source: ibm-granite/granite-3.1-1b-a400m-instruct   # about 1.3B parameters; granite-3.2-2b-instruct is the larger option but needs about 9 GiB
+# A T4 has 16 GB and no bfloat16, so the default is a 2B model that fits easily. A larger Granite needs a quantized build.
+local_model_gpu_source: ibm-granite/granite-3.3-2b-instruct
+# Leave empty to pick the serving configuration by mode; set the exact name if the release names them differently.
+local_model_config: ""
+provider_url: https://api.anthropic.com/v1
+provider_model: claude-haiku-5-5
+provider_key_file: "{{ secrets_dir }}/anthropic-api-key.txt"
+
 # --- Service images ---
 # The user gateway, guardrails, router and data gateway services are chosen per the open gateway decision
 # (see the plan). Until an image is set here, the service is skipped and listed as "not deployed", and everything else
 # still builds. Set images in this file, or pass them with -e @service-images.yml.
 service_images:
-  user-gateway: ""
-  guardrails: ""
-  router: ""
-  intake-agent: ""
-  review-queue: ""
-  approved-catalog: ""
-  evidence-api: ""
-  audit-dashboard: ""
-  hr-dashboard: ""
+  user-gateway: "{{ internal_registry }}/{{ build_namespace }}/user-gateway:latest"  # built by playbooks/service-build.yml from services/user-gateway
+  guardrails: "{{ internal_registry }}/{{ build_namespace }}/guardrails:latest"  # built from services/guardrails
+  router: "{{ internal_registry }}/{{ build_namespace }}/router:latest"  # built from services/router
+  intake-agent: "{{ internal_registry }}/{{ build_namespace }}/data-gateway:latest"  # one image, built from services/data-gateway
+  review-queue: "{{ internal_registry }}/{{ build_namespace }}/data-gateway:latest"  # one image, built from services/data-gateway
+  approved-catalog: "{{ internal_registry }}/{{ build_namespace }}/data-gateway:latest"  # one image, built from services/data-gateway
+  evidence-api: "{{ internal_registry }}/{{ build_namespace }}/evidence:latest"  # one image, built from services/evidence
+  audit-dashboard: "{{ internal_registry }}/{{ build_namespace }}/evidence:latest"
+  hr-dashboard: "{{ internal_registry }}/{{ build_namespace }}/evidence:latest"
 
 # Every service gets the same contract: policy files at /etc/iis-policy, the app registry at /etc/iis-apps,
 # the OIDC issuer, and (when it uses the database) the iis-evidence-db secret. See the README.
+# Settings the three data services share (see roles/platform_services/tasks/data_gateway.yml for what they point at).
+data_gateway_env: &dg_env
+  - {name: IIS_DATA_DB_HOST, valueFrom: {secretKeyRef: {name: iis-data-db, key: host}}}
+  - {name: IIS_DATA_DB_USER, valueFrom: {secretKeyRef: {name: iis-data-db, key: username}}}
+  - {name: IIS_DATA_DB_PASSWORD, valueFrom: {secretKeyRef: {name: iis-data-db, key: password}}}
+  - {name: IIS_DATA_DB_NAME, valueFrom: {secretKeyRef: {name: iis-data-db, key: database}}}
+  - {name: IIS_TOKEN_KEY, valueFrom: {secretKeyRef: {name: iis-data-token-key, key: key}}}
+  - {name: IIS_PRESIDIO_URL, value: "http://presidio-analyzer.iis-data.svc:3000"}
+  - {name: IIS_OIDC_JWKS_URL, value: "http://iis-keycloak-service.iis-identity.svc:8080/realms/{{ identity_realm }}/protocol/openid-connect/certs"}
+  - {name: IIS_UI_CLIENT_ID, value: "{{ data_ui_client }}"}
+data_ui_client: review-queue   # the sign-in client for the reviewer screen
+# Settings the evidence services share. The two screens also get IIS_UI_CLIENT_ID (their own sign-in client).
+evidence_env: &ev_env
+  - {name: IIS_OIDC_JWKS_URL, value: "http://iis-keycloak-service.iis-identity.svc:8080/realms/{{ identity_realm }}/protocol/openid-connect/certs"}
+evidence_ui_clients:   # sign-in clients for the audit and HR screens (public clients, authorization code with PKCE)
+  - {id: audit-dashboard, name: Audit, host: audit}
+  - {id: hr-dashboard, name: Usage, host: hr}
+
 platform_services:
-  - { name: user-gateway, namespace: iis-gateway, port: 8080, host_prefix: gateway, ui: false, capability: "access boundary and routing layer: OpenAI-compatible API, sign-in check, quotas" }
+  - { name: user-gateway, namespace: iis-gateway, service_account: user-gateway, env: *ev_env, port: 8080, host_prefix: gateway, ui: false, capability: "access boundary and routing layer: OpenAI-compatible API, sign-in check, quotas" }
   - { name: guardrails, namespace: iis-gateway, port: 8080, host_prefix: "", ui: false, capability: "guardrail plane: PII and policy checks on prompts and answers, independent of the model" }
   - { name: router, namespace: iis-gateway, port: 8080, host_prefix: "", ui: false, capability: "routing layer: data class decides the destination by rule" }
-  - { name: intake-agent, namespace: iis-data, port: 8080, host_prefix: "", ui: false, capability: "data gateway: screens uploads and requests for PII, tokenizes" }
-  - { name: review-queue, namespace: iis-data, port: 8080, host_prefix: review, ui: true, capability: "data gateway: reviewer screen for uploads and flagged user requests" }
-  - { name: approved-catalog, namespace: iis-data, port: 8080, host_prefix: "", ui: false, capability: "data gateway: verified catalog with provenance and permissions" }
-  - { name: evidence-api, namespace: iis-evidence, port: 8080, host_prefix: "", ui: false, capability: "evidence plane: writes and queries audit records" }
-  - { name: audit-dashboard, namespace: iis-evidence, port: 8080, host_prefix: audit, ui: true, capability: "evidence plane: auditor screen" }
-  - { name: hr-dashboard, namespace: iis-evidence, port: 8080, host_prefix: hr, ui: true, capability: "evidence plane: HR usage dashboard" }
+  - { name: intake-agent, namespace: iis-data, service_account: data-gateway, command: [uvicorn, "intake:app", "--host", "0.0.0.0", "--port", "8080"], env: *dg_env, port: 8080, host_prefix: "", ui: false, capability: "data gateway: screens uploads and requests for PII, tokenizes" }
+  - { name: review-queue, namespace: iis-data, service_account: data-gateway, command: [uvicorn, "review:app", "--host", "0.0.0.0", "--port", "8080"], env: *dg_env, port: 8080, host_prefix: review, ui: true, capability: "data gateway: reviewer screen for uploads and flagged user requests" }
+  - { name: approved-catalog, namespace: iis-data, service_account: data-gateway, command: [uvicorn, "catalog:app", "--host", "0.0.0.0", "--port", "8080"], env: *dg_env, port: 8080, host_prefix: "", ui: false, capability: "data gateway: verified catalog with provenance and permissions" }
+  - { name: evidence-api, namespace: iis-evidence, command: [uvicorn, "api:app", "--host", "0.0.0.0", "--port", "8080"], env: *ev_env, port: 8080, host_prefix: "", ui: false, capability: "evidence plane: reads audit records and usage for the screens (gateways write the records)" }
+  - { name: audit-dashboard, namespace: iis-evidence, command: [uvicorn, "audit:app", "--host", "0.0.0.0", "--port", "8080"], env: "{{ evidence_env + [{'name': 'IIS_UI_CLIENT_ID', 'value': 'audit-dashboard'}] }}", port: 8080, host_prefix: audit, ui: true, capability: "evidence plane: auditor screen" }
+  - { name: hr-dashboard, namespace: iis-evidence, command: [uvicorn, "hr:app", "--host", "0.0.0.0", "--port", "8080"], env: "{{ evidence_env + [{'name': 'IIS_UI_CLIENT_ID', 'value': 'hr-dashboard'}] }}", port: 8080, host_prefix: hr, ui: true, capability: "evidence plane: HR usage dashboard" }
 
 # =====================================================================
 # Policy and app manifests (shared by every role, so they live here and not in a role)

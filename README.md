@@ -49,5 +49,7 @@ A folder name starting with an underscore (for example `demos/_ideas/`) is ignor
 
 ## Status
 
-Written and tested offline: scaffold, policy check, stand-in gateway, starter app. Not yet run against a live
-AWS account or cluster; see "What has and has not been tested" in [platform/README.md](platform/README.md).
+Running on a live AWS cluster (OpenShift 5.0.4, OpenShift AI 3.5.6, three compact nodes plus one worker for the local model).
+`platform/scripts/data-gateway-e2e.py` passes 46 of 46 live checks: screening, review, catalog, reveal, evidence, the user
+gateway's role and data-class rules, NeMo Guardrails, and a model call through Models-as-a-Service. What is not built yet and
+what is only partly proven is listed in "What has and has not been tested" in [platform/README.md](platform/README.md).

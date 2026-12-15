@@ -50,6 +50,16 @@ function Toaster() {
   );
 }
 
+// One plain label instead of a row of raw role names; the full list is in the tooltip.
+function roleLabel(roles: string[]): string {
+  const has = (r: string) => roles.includes(r);
+  if (has("npi-admin")) return "Administrator";
+  if (has("npi-reveal")) return "Reviewer";
+  if (has("npi-audit") || has("npi-compliance")) return "Auditor";
+  if (has("npi-analyst")) return "Analyst";
+  return "Standard access";
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { username, roles, hasRole, signOut } = useAuth();
   const nav = useNavigate();
@@ -65,10 +75,11 @@ export function Layout({ children }: { children: ReactNode }) {
           <nav className="ml-auto flex items-center gap-4 text-[13px]">
             <Link to="/model-training" className="hover:text-gold">Model Training</Link>
             {canAudit && <Link to="/governance" className="hover:text-gold">Governance</Link>}
-            <span className="hidden sm:flex items-center gap-1 font-mono text-[11px] text-white/70">
-              {roles.map((r) => <span key={r} className="bg-white/10 rounded px-1.5 py-0.5">{r}</span>)}
+            <span className="flex items-center gap-2 border-l border-white/20 pl-4">
+              <span className="text-white/90">{username}</span>
+              <span className="hidden sm:inline rounded-full bg-white/10 px-2 py-0.5 text-[11.5px] text-white/80"
+                    title={roles.join(", ")}>{roleLabel(roles)}</span>
             </span>
-            <span className="text-white/80">{username}</span>
             <button onClick={() => { signOut(); nav("/signin"); }}
                     className="rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-1">Sign out</button>
           </nav>

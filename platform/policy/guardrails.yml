@@ -1,16 +1,20 @@
 ---
 # Guardrail plane. The detectors run independently of the model being called, and every
 # decision is logged (see audit.yml). Actions: block, flag_for_review or log.
+# engine: nemo also sends the check to NeMo Guardrails (Red Hat OpenShift AI) when it is deployed; the rule-based
+# detector always runs too, so the check is enforced even if NeMo is down. The default engine is rules.
 guardrails_independent_of_model: true
 guardrails_inbound:
   - check: prompt_injection
     action: block
   - check: pii
+    engine: nemo
     action: flag_for_review
   - check: sensitive_topics
     action: flag_for_review
 guardrails_outbound:
   - check: pii
+    engine: nemo
     action: block
   - check: harmful_content
     action: block

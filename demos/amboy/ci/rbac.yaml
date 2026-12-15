@@ -1,0 +1,69 @@
+# The service account the pipelines run as, and what it may do in the app namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: amboy-pipeline, namespace: iis-app-amboy-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: amboy-pipeline, namespace: iis-app-amboy}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch, update]
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: [get, list]
+  - apiGroups: [serving.kserve.io]
+    resources: [inferenceservices]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: amboy-pipeline, namespace: iis-app-amboy}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: amboy-pipeline}
+subjects:
+  - {kind: ServiceAccount, name: amboy-pipeline, namespace: iis-app-amboy-ci}
+---
+# Reaching the pipeline server from the upload job: the server checks the caller's rights with the cluster.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: amboy-pipeline, namespace: iis-app-amboy-ci}
+rules:
+  - apiGroups: [route.openshift.io]
+    resources: [routes]
+    verbs: [get, list]
+  # The server's proxy maps each HTTP method to a verb (GET get, POST create, PUT update, PATCH patch, DELETE delete)
+  # and checks it on the "api" part of the pipeline server resource.
+  - apiGroups: [datasciencepipelinesapplications.opendatahub.io]
+    resources: [datasciencepipelinesapplications, datasciencepipelinesapplications/api]
+    verbs: [get, list, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: amboy-pipeline, namespace: iis-app-amboy-ci}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: amboy-pipeline}
+subjects:
+  - {kind: ServiceAccount, name: amboy-pipeline, namespace: iis-app-amboy-ci}
+---
+# The training pipeline's last steps re-provision the model service. Its task pods run as the pipeline server's
+# runner account, so that account may patch the model service in the app namespace (and nothing else there).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: amboy-model-scaler, namespace: iis-app-amboy}
+rules:
+  - apiGroups: [serving.kserve.io]
+    resources: [inferenceservices]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: amboy-model-scaler, namespace: iis-app-amboy}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: amboy-model-scaler}
+subjects:
+  - {kind: ServiceAccount, name: pipeline-runner-amboy-dsp, namespace: iis-app-amboy-ci}

@@ -1,0 +1,95 @@
+---
+# Renders each policy ConfigMap as a manifest and commits it to the repository over the git server's API.
+# Needs _policy_version (set by the policy role) and the route and admin secret (read here, so this file works on its own).
+- name: Read the route host
+  kubernetes.core.k8s_info:
+    api_version: route.openshift.io/v1
+    kind: Route
+    name: gitea
+    namespace: "{{ gitops_git_namespace }}"
+  register: _push_route
+
+- name: Read the admin secret
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ gitops_git_secret }}"
+    namespace: "{{ gitops_git_namespace }}"
+  register: _push_secret
+  no_log: true
+
+- name: Make sure the policy namespaces exist (Argo CD syncs into them)
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+        labels: {app.kubernetes.io/part-of: iis-ai-demo-framework}
+  loop: "{{ policy_namespaces }}"
+
+- name: Work out the version label from the policy files
+  ansible.builtin.stat:
+    path: "{{ policy_dir }}/{{ item }}"
+    checksum_algorithm: sha256
+  register: _push_sums
+  loop: "{{ policy_files }}"
+  when: _policy_version is not defined
+
+- name: Set the version label
+  ansible.builtin.set_fact:
+    _policy_version: "{{ _push_sums.results | map(attribute='stat.checksum') | join('') | hash('sha256') | truncate(12, True, '') }}"
+  when: _policy_version is not defined
+
+- name: Look at what is already in the repository
+  vars:
+    _api: "https://{{ _push_route.resources[0].spec.host }}/api/v1/repos/{{ gitops_git_admin_user }}/{{ gitops_git_repo }}/contents"
+    _file_url: "{{ _api }}/{{ gitops_policy_path }}/{{ item.0 }}/iis-policy-{{ item.1 | regex_replace('[.]yml$', '') }}.yaml"
+  ansible.builtin.uri:
+    url: "{{ _file_url }}?ref={{ gitops_git_branch }}"
+    url_username: "{{ gitops_git_admin_user }}"
+    url_password: "{{ _push_secret.resources[0].data.password | b64decode }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: [200, 404]
+  loop: "{{ policy_namespaces | product(policy_files) | list }}"
+  loop_control:
+    label: "{{ item.0 }}/{{ item.1 }}"
+  register: _push_existing
+  no_log: true
+
+- name: Commit each changed policy file
+  vars:
+    _manifest: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: iis-policy-{{ item.item.1 | regex_replace('[.]yml$', '') }}
+        namespace: {{ item.item.0 }}
+        labels:
+          app.kubernetes.io/part-of: iis-ai-demo-framework
+          iis.policy/kind: {{ item.item.1 | regex_replace('[.]yml$', '') }}
+        annotations:
+          iis.policy/version: "{{ _policy_version }}"
+      data:
+        policy.yml: {{ lookup('ansible.builtin.file', policy_dir ~ '/' ~ item.item.1) | to_json }}
+    _same: "{{ item.status == 200 and (item.json.content | default('') | replace('\n', '')) == (_manifest | b64encode) }}"
+    _api: "https://{{ _push_route.resources[0].spec.host }}/api/v1/repos/{{ gitops_git_admin_user }}/{{ gitops_git_repo }}/contents"
+    _file_url: "{{ _api }}/{{ gitops_policy_path }}/{{ item.item.0 }}/iis-policy-{{ item.item.1 | regex_replace('[.]yml$', '') }}.yaml"
+  ansible.builtin.uri:
+    url: "{{ _file_url }}"
+    method: "{{ 'PUT' if item.status == 200 else 'POST' }}"
+    url_username: "{{ gitops_git_admin_user }}"
+    url_password: "{{ _push_secret.resources[0].data.password | b64decode }}"
+    force_basic_auth: true
+    validate_certs: false
+    body_format: json
+    body: >-
+      {{ {'branch': gitops_git_branch, 'content': _manifest | b64encode, 'message': 'policy ' ~ _policy_version ~ ': ' ~ item.item.1}
+      | combine({'sha': item.json.sha} if item.status == 200 else {}) }}
+    status_code: [200, 201]
+  loop: "{{ _push_existing.results }}"
+  loop_control:
+    label: "{{ item.item.0 }}/{{ item.item.1 }}"
+  when: not (_same | bool)
+  no_log: true

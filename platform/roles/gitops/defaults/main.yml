@@ -1,0 +1,19 @@
+---
+# Policy delivered from version control: Red Hat OpenShift GitOps (Argo CD) syncs the policy ConfigMaps from a git repository.
+# The demo uses a small in-cluster git server so it needs no outside account. A customer points Argo CD at their own git instead.
+gitops_operator_package: openshift-gitops-operator
+gitops_operator_channel: latest
+gitops_operator_source: redhat-operators
+gitops_argocd_namespace: openshift-gitops
+gitops_git_namespace: iis-gitops
+# Community image (the git server only stands in for the customer's own git). Pulled from the project's own registry.
+gitops_git_image: docker.gitea.com/gitea:1.22-rootless
+gitops_git_storage: 2Gi
+gitops_git_admin_user: iis-admin
+gitops_git_repo: iis-policy
+gitops_git_branch: main
+gitops_git_secret: gitea-admin
+gitops_app_name: iis-policy
+gitops_policy_path: policy
+gitops_wait_retries: 60
+gitops_wait_delay: 10

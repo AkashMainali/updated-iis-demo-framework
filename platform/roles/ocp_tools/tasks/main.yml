@@ -13,22 +13,53 @@
       Run this from Linux x86_64 or macOS.
     quiet: true
 
+- name: Check the installer download exists for {{ ocp_version }}
+  ansible.builtin.uri:
+    url: "{{ ocp_mirror_url }}/openshift-install-{{ ocp_platform_suffix }}.tar.gz"
+    method: HEAD
+    status_code: 200
+  register: _ocp_mirror
+  failed_when: false
+  changed_when: false
+
+- name: Stop if the installer download is not there
+  ansible.builtin.assert:
+    that: _ocp_mirror.status | default(0) == 200
+    fail_msg: >-
+      {{ ocp_mirror_url }} has no installer for {{ ocp_version }} (HTTP {{ _ocp_mirror.status | default('no answer') }}).
+      Check ocp_version (for example 5.0.1 or stable-5.0) and, if Red Hat publishes 5.0 clients under a different path,
+      set ocp_mirror_url in platform/inventory/group_vars/all/vars.yml.
+    quiet: true
+
 - name: Create the tools directory
   ansible.builtin.file:
     path: "{{ ocp_bin_dir }}"
     state: directory
     mode: "0755"
 
-- name: Download and unpack openshift-install
-  ansible.builtin.unarchive:
-    src: "{{ ocp_mirror_url }}/openshift-install-{{ ocp_platform_suffix }}.tar.gz"
-    dest: "{{ ocp_bin_dir }}"
-    remote_src: true
+# Plain tar works with both GNU tar (RHEL) and BSD tar (macOS); the unarchive module needs GNU tar and fails on a Mac.
+- name: Download the installer and the oc client
+  ansible.builtin.get_url:
+    url: "{{ ocp_mirror_url }}/{{ item }}-{{ ocp_platform_suffix }}.tar.gz"
+    dest: "{{ ocp_bin_dir }}/{{ item }}.tar.gz"
+    mode: "0644"
+    timeout: 120
+  loop:
+    - openshift-install
+    - openshift-client
+
+- name: Unpack openshift-install
+  ansible.builtin.command:
+    argv: [tar, -xzf, "{{ ocp_bin_dir }}/openshift-install.tar.gz", -C, "{{ ocp_bin_dir }}", openshift-install]
     creates: "{{ ocp_bin_dir }}/openshift-install"
 
-- name: Download and unpack the oc client
-  ansible.builtin.unarchive:
-    src: "{{ ocp_mirror_url }}/openshift-client-{{ ocp_platform_suffix }}.tar.gz"
-    dest: "{{ ocp_bin_dir }}"
-    remote_src: true
+- name: Unpack the oc client
+  ansible.builtin.command:
+    argv: [tar, -xzf, "{{ ocp_bin_dir }}/openshift-client.tar.gz", -C, "{{ ocp_bin_dir }}", oc]
     creates: "{{ ocp_bin_dir }}/oc"
+
+- name: Make the tools executable
+  ansible.builtin.file:
+    path: "{{ ocp_bin_dir }}/{{ item }}"
+    mode: "0755"
+  loop: [openshift-install, oc]

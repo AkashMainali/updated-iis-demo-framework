@@ -7,7 +7,7 @@ aws_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') }}"
 
 # A PUBLIC Route 53 hosted zone in this AWS account, for example demo.example.com.
 # The cluster gets api.<cluster_name>.<base_domain> and *.apps.<cluster_name>.<base_domain>.
-base_domain: ""
+base_domain: iisdemolab.click
 
 # =====================================================================
 # 2. Cluster
@@ -15,24 +15,48 @@ base_domain: ""
 # Lowercase letters, digits and hyphens, 2 to 27 characters. Cannot be changed later.
 cluster_name: iis-demo
 
-# stable-4.22 follows the latest 4.22.z. Pin an exact version (for example 4.22.5) once you have a
-# cluster you want to be able to rebuild identically.
-# 4.22 is the newest OpenShift that OpenShift AI 3.5 supports (4.19.9+, 4.20, 4.21 and 4.22). OpenShift 5.0
-# is out but is not on that list, so it is not used here. Check Red Hat's "OpenShift AI: Supported
-# Configurations" article and change this when 5.x is supported.
-ocp_version: stable-4.22
+# OpenShift version. 5.0 pairs with OpenShift AI 3.x (supported by Red Hat). ai-demo-stack-aws used 4.21.6 with OpenShift AI 2.x,
+# which Red Hat does not support together; for that stack use stack_profile: upstream with ocp_version 4.20.x.
+# Pin an exact version so the cluster can be rebuilt identically.
+ocp_version: stable-5.0            # a release (5.0.1) or a channel alias that resolves to the latest 5.0.z
+stack_profile: ocp5               # ocp5 = OpenShift 5.0 + OpenShift AI 3.x; upstream = ai-demo-stack-aws (needs OCP 4.20 and RHOAI 2.25)
 
-# OpenShift AI on single-node OpenShift needs at least 32 vCPUs and 128 GiB RAM.
-# The first build follows the white paper's entry stage: one node, no accelerator, every
-# request served by an external model but governed. m6i.8xlarge = 32 vCPU, 128 GiB, no GPU.
-# To add a local model later, switch to a GPU instance and set gpu_enabled: true:
-#   g5.8xlarge = 32 vCPU, 128 GiB, 1x NVIDIA A10G (24 GB), the smallest GPU size that fits.
-#   Other options: g6.8xlarge (L4), g6e.8xlarge (L40S, 256 GiB).
-# A GPU instance needs the "Running On-Demand G and VT instances" quota (at least 32 vCPUs).
-sno_instance_type: m6i.8xlarge
-sno_vcpus: 32
-sno_root_volume_gb: 300
+# Topology.
+#   compact  = three nodes in total. The three control-plane nodes also run the workloads, so there are no separate
+#              workers and no autoscaling pools. The nodes are larger (m5.2xlarge) so OpenShift AI fits.
+#   standard = as ai-demo-stack-aws: three control-plane nodes, two workers, and autoscaling compute pools.
+topology: compact
+master_count: 3
+master_instance_type: "{{ 'm5.2xlarge' if topology == 'compact' else 'm5.xlarge' }}"
+master_vcpus: "{{ 8 if topology == 'compact' else 4 }}"
+worker_instance_type: m5.xlarge
+worker_count: "{{ 0 if topology == 'compact' else 2 }}"
+worker_vcpus: 4        # m5.xlarge
+node_root_volume_gb: 120
+availability_zones: ["{{ aws_region }}a", "{{ aws_region }}b", "{{ aws_region }}c"]
+
+# Extra capacity added after the install by MachineSets with autoscaling (roles/ocp_machinesets), standard topology only:
+# a compute pool in the first two zones, and a GPU pool in the first zone that starts at zero nodes.
+compute_instance_type: c5.2xlarge
+compute_min_replicas: "{{ 0 if topology == 'compact' else 1 }}"
+compute_max_replicas: "{{ 0 if topology == 'compact' else 4 }}"
+compute_vcpus: 8       # c5.2xlarge
+gpu_instance_type: g4dn.xlarge
+gpu_vcpus: 4
+gpu_max_replicas: 1
+# Upper bound for the cluster autoscaler: nodes in the whole cluster.
+autoscaler_max_nodes: 12
+
+# true adds the GPU pool, Node Feature Discovery and the NVIDIA GPU Operator (off by default: needs the G and VT quota).
+# The pool scales from zero, so nothing runs (or costs) until a workload asks for a GPU.
+# A GPU instance needs the "Running On-Demand G and VT instances" quota (at least gpu_vcpus).
 gpu_enabled: false
+
+# A dedicated worker for the on-cluster CPU model (playbooks/34-cpu-model-node.yml). On the compact topology the three nodes are
+# also the control plane, so a model that shares them can make a control-plane node NotReady. This one extra node runs only the
+# model (it is tainted) and is removed again by the autoscaler when the model is gone. About $0.38 an hour in us-east-2.
+cpu_model_node_enabled: true
+cpu_model_instance_type: m5.2xlarge   # 8 vCPUs, 32 GB. Needs 8 vCPUs of the "Running On-Demand Standard instances" quota
 
 # Tags on every AWS resource the installer creates (useful for cost reports).
 aws_tags:
@@ -49,26 +73,11 @@ ocp_admin_password: >-
 # =====================================================================
 # 3. OpenShift AI
 # =====================================================================
-# Channel of the rhods-operator package. The play lists the available channels and
-# stops with a clear message if this one does not exist.
-rhoai_channel: fast-3.x
-
-# DataScienceCluster components. Start small; switch more on as demos need them.
-# Some components need extra operators (for example kueue, ray, trainer), so they stay Removed.
-rhoai_components:
-  dashboard: { managementState: Managed }
-  workbenches: { managementState: Managed }
-  kserve: { managementState: Managed }
-  modelregistry: { managementState: Removed }
-  aipipelines: { managementState: Removed }
-  trustyai: { managementState: Removed }
-  kueue: { managementState: Removed }
-  ray: { managementState: Removed }
-  trainer: { managementState: Removed }
-  trainingoperator: { managementState: Removed }
-  feastoperator: { managementState: Removed }
-  mlflowoperator: { managementState: Removed }
-  ogx: { managementState: Removed }
+# Same as ai-demo-stack-aws: the stable channel of the rhods-operator, and the DataScienceCluster in
+# stack/datasciencecluster.yaml (KServe in Serverless mode, ModelMesh off). The operators around it
+# (Serverless, Service Mesh, Kiali, Tempo, Authorino, Pipelines, EFS CSI) are in stack/ too.
+rhoai_channel: ""               # empty = chosen from the cluster catalog
+gpu_operator_channel: ""         # empty = v26.7 if offered, else the catalog default
 
 # =====================================================================
 # 4. RHEL installer host (used by playbooks/bastion-install.yml)

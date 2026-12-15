@@ -1,0 +1,40 @@
+---
+# One sign-in client for a screen served at https://<ui.host>.<apps_domain>. Needs _kctoken from app_onboard token.yml.
+- name: "Create the sign-in client: {{ ui.id }}"
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients"
+    method: POST
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body:
+      clientId: "{{ ui.id }}"
+      name: "{{ ui.name }}"
+      publicClient: true
+      standardFlowEnabled: true
+      redirectUris: ["https://{{ ui.host }}.{{ apps_domain }}/*"]
+      webOrigins: ["https://{{ ui.host }}.{{ apps_domain }}"]
+      attributes: {post.logout.redirect.uris: "+", pkce.code.challenge.method: S256}
+    status_code: [201, 409]
+    validate_certs: "{{ identity_validate_certs }}"
+
+- name: "Find the sign-in client: {{ ui.id }}"
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients?clientId={{ ui.id }}"
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    validate_certs: "{{ identity_validate_certs }}"
+  register: _ui_found
+
+# The create step leaves an existing client as it is, so bring its settings up to date.
+- name: "Keep the sign-in client current: {{ ui.id }}"
+  ansible.builtin.uri:
+    url: "https://{{ identity_hostname }}/admin/realms/{{ identity_realm }}/clients/{{ _ui_found.json[0].id }}"
+    method: PUT
+    headers: {Authorization: "Bearer {{ _kctoken.json.access_token }}"}
+    body_format: json
+    body: >-
+      {{ _ui_found.json[0] | combine({
+      'redirectUris': ['https://' ~ ui.host ~ '.' ~ apps_domain ~ '/*'],
+      'webOrigins': ['https://' ~ ui.host ~ '.' ~ apps_domain],
+      'attributes': _ui_found.json[0].attributes | combine({'post.logout.redirect.uris': '+', 'pkce.code.challenge.method': 'S256'})}) }}
+    status_code: [204]
+    validate_certs: "{{ identity_validate_certs }}"

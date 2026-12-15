@@ -1,10 +1,10 @@
 ---
-- name: Deploy single-node OpenShift on AWS
+- name: Deploy OpenShift on AWS (three control-plane nodes and two workers)
   hosts: localhost
   gather_facts: true
   roles:
     - ocp_tools
-    - sno_cluster
+    - ocp_cluster
 
 - name: Create the cluster admin user
   hosts: localhost
@@ -13,3 +13,11 @@
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
   roles:
     - ocp_admin
+
+- name: Add the autoscaling compute pool and the GPU pool
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig_path }}"
+  roles:
+    - ocp_machinesets

@@ -22,3 +22,13 @@
     command: "psql -d evidence -c \"{{ _evidence_sql }}\""
   register: _evtable
   changed_when: "'CREATE TABLE' in _evtable.stdout"
+
+# The table is created by the database's admin login; the gateway writes as the evidence login, so it needs rights on it.
+- name: Let the gateway's database login write evidence records
+  kubernetes.core.k8s_exec:
+    namespace: iis-evidence
+    pod: "{{ _evpod.resources[0].metadata.name }}"
+    command: >-
+      psql -d evidence -c "GRANT SELECT, INSERT ON audit_records TO evidence;
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO evidence;"
+  changed_when: false

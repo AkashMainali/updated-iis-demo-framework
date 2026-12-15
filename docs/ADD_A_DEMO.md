@@ -17,7 +17,7 @@ Run every `./iis` command from the repository root.
 
 | Step | Command | Needs a cluster |
 |---|---|---|
-| 1. Create it | `./iis new my-demo "My demo"` (from the repository root) | no |
+| 1. Create it | `./iis new my-demo "My demo"` | no |
 | 2. Say what it may do | edit `demos/my-demo/demo.yml` | no |
 | 3. Check it | `./iis check` | no |
 | 4. Build the app, try it on your machine | edit `demos/my-demo/app/app.py`, then `./iis dev my-demo` | no |
@@ -25,26 +25,57 @@ Run every `./iis` command from the repository root.
 
 `./iis status my-demo` shows pods, URL and recent logs. `./iis remove my-demo` takes it off.
 
-## What step 1 gives you
-
-- `demos/my-demo/demo.yml`: the manifest. Name, who may sign in (`roles`), which data classes it may handle, its features, and for each feature every model call it makes (capability and data classes).
-- `demos/my-demo/app/`: a small working app (`app.py`), the gateway client (`iis_client.py`) and a `Dockerfile`.
-
 ## Rules the app lives by
 
-1. Every model call goes through `iis_client.chat(prompt, feature=..., data_class=...)`. The app never holds a model key and never names a model.
+1. Every model call goes through the platform gateway (`iis_client.chat(prompt, feature=..., data_class=...)` in the starter). The app never holds a model key and never names a model.
 2. The feature and data class in the call must match the manifest. Anything else is refused, with a message saying what to add.
-3. Data classes can only go where `platform/policy/routing.yml` allows. If a feature needs a capability that no enabled destination offers for that class (for example, private banker data needs an in-bank model), `./iis check` lists exactly what is missing and the feature stays switched off until it is available.
-4. No secrets in `env`. No direct internet from the app's namespace: it can reach only the gateways and sign-in.
+3. Data classes can only go where `platform/policy/routing.yml` allows. If a feature needs a capability that no enabled destination offers for that class, `./iis check` lists what is missing and the feature stays off.
+4. No secrets in `env`. No direct internet from the app's namespace: it can reach only its own namespace, DNS, the gateways (`iis-gateway`, `iis-data`) and sign-in (`iis-identity`). A model or file that must be downloaded at start-up has to be baked into the image (set `HF_HUB_OFFLINE=1`).
 
 ## Trying it locally (step 4)
 
-`./iis dev my-demo` starts a stand-in gateway and your app. The stand-in reads the same manifest and policy files and applies the same refusals, returns a canned answer and prints an evidence-style line per call. It checks that your app asks for the right things; it does not run a model. It needs Python 3 and PyYAML.
+`./iis dev my-demo` starts a stand-in gateway and your app. The stand-in reads the same manifest and policy files and applies the same refusals, returns a canned answer and prints an evidence-style line per call. It needs Python 3 and PyYAML.
 
 ## Putting it on the cluster (step 5)
 
-`./iis up my-demo` runs the check, builds the image on the cluster from `demos/my-demo/app/` (shared `iis-build` namespace), onboards the app (namespace, quotas, network rules, sign-in client, registry entry) and runs the live conformance checks.
+`./iis up my-demo` runs the check, builds the image on the cluster (shared `iis-build` namespace), onboards the app (namespace, network rules, sign-in client, registry entry) and runs the live conformance checks. Run from `platform/`, `ansible-playbook playbooks/app-add.yml -e app=my-demo` repeats the onboarding and conformance step alone.
 
-## Status of this workflow
+## Demos with several services (Amboy)
 
-Written and tested offline only: scaffold, policy check, stand-in gateway and starter app. The cluster steps (`up`, `status`, `remove`) have not been run against a cluster. The gateway call format (headers `X-IIS-App`, `X-IIS-Feature`, `X-IIS-Data-Class`, `X-IIS-Capability`) is this project's own contract, so the real gateway services must implement it. The starter has no sign-in flow; it forwards a user token when the platform supplies one.
+A demo that needs a database, object store, vault and several workloads adds two things:
+
+- a `deploy:` block in `demo.yml`:
+
+```yaml
+image: ""
+deploy:
+  builds:                       # each is built on the cluster into iis-build
+    - {name: amboy, context: upstream/amboy-baremetal, dockerfile: build/Dockerfile}
+    - {name: amboy-web, context: upstream/amboy-baremetal/web}
+  secret:
+    name: amboy-creds
+    entries: {pg: random, s3-user: amboy, s3-pass: random, vault-root: random}   # made once, kept on re-runs
+  configmaps:                   # made from files in the demo folder
+    - {name: amboy-schema-sql, key: 01-schema.sql, file: upstream/.../01-schema.sql}
+  overlay: deploy               # folder of Kubernetes files applied with kustomize
+  route: {service: amboy-web, port: 8080, timeout: 300s}
+  wait_for: [statefulset/amboy-postgres, deployment/amboy-web]
+```
+
+- a `deploy/` folder next to `demo.yml` (numbered files: service accounts, Postgres, object store, Vault, the app services, web).
+
+Lessons from Amboy:
+
+| Problem | Fix |
+|---|---|
+| `minio/minio` images are gone from Docker Hub and Quay | use `docker.io/pgsty/silo:latest` (same S3 API) |
+| Postgres image needs a fixed user ID, OpenShift assigns a random one | run it under its own service account with the `nonroot-v2` SCC |
+| Vault dev mode crashes writing its token file | set `HOME=/tmp` |
+| Models try to download from huggingface.co and the namespace has no internet | bake them into the image, set `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` |
+| Upstream files point at another namespace | use `replace:` on a ConfigMap entry to rewrite the host names |
+
+Amboy sends its model calls to `http://user-gateway.iis-gateway.svc:8080`; the gateway holds the provider key and writes the evidence record.
+
+## Status of this workflow (12 Dec 2026)
+
+Run on a live cluster: `new`, `check`, `up` (build, onboard, deploy) and `status`. Amboy is deployed with every pod running. Still to confirm end to end: a model call through the gateway with an evidence record, and the five-user walkthrough. The gateway call format (headers `X-IIS-App`, `X-IIS-Feature`, `X-IIS-Data-Class`, `X-IIS-Capability`) is this project's own contract and is implemented by the user gateway.

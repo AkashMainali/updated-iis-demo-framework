@@ -1,0 +1,147 @@
+---
+# Stage 1 of MaaS: user workload monitoring, Red Hat Connectivity Link, Kuadrant, a database, then the switch in the
+# DataScienceCluster. Each step waits for the one before it, and the last step only reports what the cluster says.
+- name: Look at the cluster monitoring settings
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: ConfigMap
+    name: cluster-monitoring-config
+    namespace: openshift-monitoring
+  register: _maas_mon
+
+- name: Turn on monitoring for user workloads (MaaS reports Degraded without it)
+  vars:
+    _cfg: "{{ ((_maas_mon.resources[0].data['config.yaml'] | default('{}')) | from_yaml) if _maas_mon.resources | length > 0 else {} }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: cluster-monitoring-config, namespace: openshift-monitoring}
+      data:
+        config.yaml: "{{ (_cfg | default({}, true) | combine({'enableUserWorkload': true})) | to_nice_yaml }}"
+
+- name: Install the Red Hat Connectivity Link operator
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata: {name: rhcl-operator, namespace: openshift-operators}
+      spec:
+        name: rhcl-operator
+        source: redhat-operators
+        sourceNamespace: openshift-marketplace
+        channel: "{{ rhcl_channel | default('stable-1.5') }}"
+        installPlanApproval: Automatic
+
+- name: Wait for the Connectivity Link operator
+  kubernetes.core.k8s_info:
+    api_version: operators.coreos.com/v1alpha1
+    kind: ClusterServiceVersion
+    namespace: openshift-operators
+  register: _maas_csv
+  until: >-
+    (_maas_csv.resources | default([])) | selectattr('metadata.name', 'match', '^rhcl-operator') | selectattr('status.phase', 'defined')
+    | selectattr('status.phase', 'equalto', 'Succeeded') | list | length > 0
+  retries: 60
+  delay: 10
+
+- name: Create the Kuadrant namespace
+  kubernetes.core.k8s:
+    definition: {apiVersion: v1, kind: Namespace, metadata: {name: kuadrant-system}}
+
+- name: Create Kuadrant, the policy engine behind Connectivity Link
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: kuadrant.io/v1beta1
+      kind: Kuadrant
+      metadata: {name: kuadrant, namespace: kuadrant-system}
+      spec: {}
+  register: _maas_kuadrant
+  until: _maas_kuadrant is succeeded
+  retries: 30
+  delay: 10
+
+- name: Wait for Kuadrant to be ready
+  kubernetes.core.k8s_info:
+    api_version: kuadrant.io/v1beta1
+    kind: Kuadrant
+    name: kuadrant
+    namespace: kuadrant-system
+  register: _maas_kuadrant_state
+  until: >-
+    (_maas_kuadrant_state.resources | default([])) | length > 0 and
+    ((_maas_kuadrant_state.resources | default([]))[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Ready')
+    | selectattr('status', 'equalto', 'True') | list | length > 0)
+  retries: 60
+  delay: 10
+
+- name: Make sure the OpenShift gateway class exists
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: GatewayClass
+      metadata: {name: openshift-default}
+      spec: {controllerName: openshift.io/gateway-controller/v1}
+
+# MaaS keeps its own records (API keys, subscriptions) in PostgreSQL. This reuses the evidence database server with a
+# separate database, so there is nothing extra to run. The database is not the evidence table and holds no prompts.
+- name: Find the evidence database pod
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: iis-evidence
+    label_selectors: [app=evidence-db]
+  register: _maas_dbpod
+
+- name: Create the MaaS database
+  kubernetes.core.k8s_exec:
+    namespace: iis-evidence
+    pod: "{{ _maas_dbpod.resources[0].metadata.name }}"
+    command: >-
+      sh -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='maas'\" | grep -q 1 || psql -c 'CREATE DATABASE maas OWNER evidence'"
+  changed_when: false
+
+- name: Create the namespace for the MaaS database connection
+  kubernetes.core.k8s:
+    definition: {apiVersion: v1, kind: Namespace, metadata: {name: redhat-ai-gateway-infra}}
+
+- name: Give MaaS its database connection
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata: {name: maas-db-config, namespace: redhat-ai-gateway-infra}
+      type: Opaque
+      stringData:
+        DB_CONNECTION_URL: "postgresql://evidence:{{ lookup('ansible.builtin.file', secrets_dir ~ '/evidence-db.password') | trim | urlencode }}@evidence-db.iis-evidence.svc:5432/maas?sslmode=disable"
+  no_log: true
+
+- name: Turn on the AI gateway and Models-as-a-Service in OpenShift AI
+  kubernetes.core.k8s:
+    api_version: "{{ maas_dsc_api }}"
+    kind: DataScienceCluster
+    name: default-dsc
+    merge_type: merge
+    definition:
+      spec:
+        components:
+          aigateway:
+            managementState: Managed
+            modelsAsAService:
+              managementState: Managed
+
+- name: Read what the cluster says about it
+  kubernetes.core.k8s_info:
+    api_version: "{{ maas_dsc_api }}"
+    kind: DataScienceCluster
+    name: default-dsc
+  register: _maas_dsc
+  until: (_maas_dsc.resources | default([])) | length > 0 and ((_maas_dsc.resources | default([]))[0].status.phase | default('')) == 'Ready'
+  retries: 30
+  delay: 20
+  failed_when: false
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg: >-
+      OpenShift AI phase: {{ ((_maas_dsc.resources | default([])) | default([{}]))[0].status.phase | default('unknown') }}.
+      If it is not Ready, read the conditions with: oc get datasciencecluster default-dsc -o jsonpath='{.status.conditions}'

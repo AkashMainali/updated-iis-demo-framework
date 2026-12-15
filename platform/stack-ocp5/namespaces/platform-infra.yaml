@@ -1,0 +1,16 @@
+---
+# Namespaces created before the operators in the ocp5 profile. Only the GPU stack needs one in advance; the other
+# operators create their own namespaces from their subscription files.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-operator-resources
+  labels:
+    app.kubernetes.io/part-of: ai-demo-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-nfd
+  labels:
+    app.kubernetes.io/part-of: ai-demo-stack

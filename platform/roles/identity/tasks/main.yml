@@ -4,12 +4,13 @@
     name: policy
     tasks_from: load.yml
 
-- name: Install the Red Hat build of Keycloak operator
+- name: Install the Keycloak operator
   ansible.builtin.include_role:
     name: olm_operator
   vars:
     olm_namespace: "{{ identity_namespace }}"
     olm_package: "{{ identity_operator_package }}"
+    olm_source: "{{ identity_operator_source }}"
     olm_channel: "{{ identity_operator_channel }}"
     olm_target_namespaces: ["{{ identity_namespace }}"]
 

@@ -89,7 +89,7 @@ def _scale_inference_service(min_replicas: int):
         import httpx
         tok_path = "/var/run/secrets/kubernetes.io/serviceaccount"
         token = open(f"{tok_path}/token").read().strip()
-        ns = open(f"{tok_path}/namespace").read().strip()
+        ns = os.environ.get("AMBOY_ISVC_NAMESPACE") or open(f"{tok_path}/namespace").read().strip()
         url = (f"https://kubernetes.default.svc/apis/serving.kserve.io/v1beta1/"
                f"namespaces/{ns}/inferenceservices/amboy-pii-model")
         body = {"spec": {"predictor": {"minReplicas": min_replicas}}}
@@ -110,7 +110,7 @@ def _set_display_name(name: str):
         import httpx
         tok_path = "/var/run/secrets/kubernetes.io/serviceaccount"
         token = open(f"{tok_path}/token").read().strip()
-        ns = open(f"{tok_path}/namespace").read().strip()
+        ns = os.environ.get("AMBOY_ISVC_NAMESPACE") or open(f"{tok_path}/namespace").read().strip()
         url = (f"https://kubernetes.default.svc/apis/serving.kserve.io/v1beta1/"
                f"namespaces/{ns}/inferenceservices/amboy-pii-model")
         body = {"metadata": {"annotations": {"openshift.io/display-name": name}}}

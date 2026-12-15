@@ -1,40 +1,53 @@
 ---
-# Support status of every component in the design: supported (generally available), preview
-# or community. The white paper requires this to be known per component and per target version
-# before the component is relied on. Fill in "status" from Red Hat documentation for the
-# OpenShift AI version you deploy. Nothing unsupported belongs in the critical path.
-target_openshift_ai_version: "3.5"
+# yamllint disable rule:line-length
+# Component register. The white paper requires every component to be classified before it is drawn, nothing unsupported
+# in a critical path, emerging capabilities behind a stable interface, and a design that still works without its least
+# mature component. `./iis check` enforces this (roles/policy/tasks/validate_components.yml).
+#
+# status        supported  generally available with a vendor support path (Red Hat or NVIDIA)
+#               owned      written and supported by IIS in this repository
+#               preview    Technology Preview or equivalent: real, no production support agreement
+#               community  upstream project, no support entitlement
+# critical_path true if a regulated or revenue-bearing request depends on it. Only supported or owned may be true.
+# interface     for preview and community components: the stable interface that lets a supported part replace them later
+# fallback      what keeps the capability working if the component is removed
+target_openshift: "5.0"
+target_openshift_ai: "3.5"
+checked: "2026-12-09"   # status taken from Red Hat's RHOAI 3.x supported-configurations article and 3.4/3.5 release notes
 components:
-  - name: Red Hat OpenShift AI
-    capability: platform
-    status: to verify
-  - name: Model serving (KServe)
-    capability: capacity pool
-    status: to verify
-  - name: Red Hat build of Keycloak (operator rhbk-operator)
-    capability: access boundary
-    status: to verify
-  - name: PostgreSQL 16 (RHEL image)
-    capability: evidence plane and identity storage
-    status: to verify
-  - name: PII detection (Presidio) and document conversion (Docling)
-    capability: data gateway screening, runs on CPU
-    status: community (verify)
-  - name: Speech and video models (for example Magpie TTS, Wan 2.2, Cosmos)
-    capability: capacity pool (local, GPU) for the pitch video follow-on
-    status: to verify
-  - name: Guardrails service
-    capability: guardrail plane
-    status: to verify
-  - name: Gateway and router
-    capability: routing layer
-    status: to verify
-  - name: Models-as-a-Service
-    capability: routing layer
-    status: Technology Preview (verify against the release notes)
-  - name: Audit store and dashboards
-    capability: evidence plane
-    status: to verify
-  - name: NVIDIA GPU Operator
-    capability: capacity pool (local model, later)
-    status: to verify
+  # --- substrate ---
+  - { name: Red Hat OpenShift Container Platform 5.0, capability: substrate, status: supported, critical_path: true }
+  - { name: Red Hat OpenShift AI 3.5 (stable-3.x), capability: substrate, status: supported, critical_path: true }
+  - { name: Red Hat OpenShift GitOps, capability: substrate (policy delivered from version control), status: supported, critical_path: false, note: "Argo CD syncs the policy ConfigMaps from git (32-gitops.yml, then policy_delivery: gitops)" }
+  - { name: Gitea (git server inside the cluster), capability: stands in for the customer's own git, status: community, critical_path: false, interface: "plain git over HTTP; Argo CD only needs a repository URL", fallback: "the customer's own git (GitHub, GitLab, Bitbucket)", note: "demo convenience only; nothing in the policy path depends on it once the customer points Argo CD at their git" }
+  - { name: cert-manager Operator for Red Hat OpenShift, capability: substrate (KServe dependency), status: supported, critical_path: true }
+  - { name: AWS EFS CSI driver operator, capability: substrate (storage), status: supported, critical_path: false }
+  # --- access boundary ---
+  - { name: Keycloak Operator (community-operators), capability: access boundary (enterprise identity), status: community, critical_path: false, interface: "OIDC sign-in (the gateway and apps only use standard OpenID Connect)", fallback: "Red Hat build of Keycloak (rhbk-operator) when the Red Hat catalog offers it", note: "rhbk-operator is not in the OpenShift 5.0 Red Hat catalog (rechecked 2026-12-15 on the live cluster; only rhsso-operator is listed, and Red Hat Single Sign-On 7.6 is the product Red Hat build of Keycloak replaces, so it is not a sensible target). Confirm a supported identity provider before a client demo" }
+  - { name: Models-as-a-Service (MaaS 0.2.0), capability: access boundary (subscriptions, token quotas, rate limits, API keys), status: supported, critical_path: true, note: "needs Red Hat Connectivity Link 1.2+ and User Workload Monitoring" }
+  - { name: Red Hat Connectivity Link (Kuadrant, Authorino, Limitador), capability: access boundary, status: supported, critical_path: true }
+  - { name: user-gateway (IIS), capability: access boundary and routing layer, status: owned, critical_path: true, note: "built from services/user-gateway; asks the router for the destination, the guardrails service about each prompt and answer, holds flagged prompts in the review queue, and applies the signed-in person's role when an app passes their token in X-IIS-User-Token" }
+  # --- guardrail plane ---
+  - { name: NeMo Guardrails (TrustyAI, 3.5), capability: guardrail plane (independent of the model), status: supported, critical_path: true, note: "deployed in iis-gateway by roles/platform_services/tasks/nemo.yml with detector rails only (Presidio and regex, no LLM call); generally available from OpenShift AI 3.4 per Red Hat Developer, Technology Preview in the 3.2 docs. Confirm against the 3.5 support article before a client demo" }
+  - { name: FMS Guardrails Orchestrator, capability: guardrail plane, status: preview, critical_path: false, interface: "guardrails service", fallback: NeMo Guardrails, note: "Red Hat marks it legacy and to be deprecated; do not build on it" }
+  - { name: guardrails (IIS adapter), capability: guardrail plane, status: owned, critical_path: true, note: "built from services/guardrails; reads policy/guardrails.yml; checks marked engine: nemo are also sent to NeMo Guardrails, and its own rule-based detectors always run, so a NeMo outage never leaves a check unenforced. Prompt-injection and the topic checks still run on these rules (NeMo detects injection with an LLM, which needs a model)" }
+  # --- routing layer ---
+  - { name: router (IIS, rules from routing.yml), capability: routing layer, status: owned, critical_path: true, note: "built from services/router; the user gateway asks it for every decision (POST /route), and refuses the call if the router is down" }
+  - { name: Semantic routing, capability: routing layer (enhancement), status: community, critical_path: false, interface: "router", fallback: "explicit rules in routing.yml" }
+  - { name: Red Hat Connectivity Link 1.5 (Kuadrant, Authorino, Limitador), capability: access boundary (policy engine for subscriptions, token quotas, rate limits), status: supported, critical_path: false, note: "installed by playbooks/35-maas.yml; channel stable-1.5 (1.5.1) is in the OpenShift 5.0.4 catalog; confirm Red Hat support for 5.0 before a client demo" }
+  - { name: Models-as-a-Service (OpenShift AI 3.5, generally available since 3.4), capability: access boundary (subscriptions, token quotas, API keys), status: supported, critical_path: false, note: "stage 1 installs and enables it; the user gateway does the quotas until stage 2 moves them" }
+  - { name: MaaS external model egress through the inference gateway, capability: routing layer (governing external providers), status: preview, critical_path: false, interface: "user-gateway holds provider keys behind the OpenAI-compatible API", fallback: "user-gateway adapter (owned)" }
+  # --- capacity pool ---
+  - { name: KServe 0.19 (Standard mode), capability: capacity pool (model serving), status: supported, critical_path: true }
+  - { name: Red Hat AI Inference 3.5 (vLLM), capability: capacity pool, status: supported, critical_path: true }
+  - { name: IBM Granite 1B on CPU (LLMInferenceService), capability: capacity pool (the model inside OpenShift AI; prompts stay in the cluster), status: supported, critical_path: false, note: "playbooks/38-local-model.yml; runs on its own tainted worker node (34-cpu-model-node.yml) because sharing the control-plane nodes took one down; Red Hat lists CPU serving for development, testing and small-scale use; the small Granite model is sized to share nodes with the control plane (not on Red Hat's validated CPU list, which has granite-3.2-2b-instruct); answers are slow without a GPU" }
+  - { name: Distributed Inference with llm-d, capability: capacity pool (fleet stage), status: supported, critical_path: false, note: "needs OpenShift 4.20+, Leader Worker Set, Connectivity Link and cert-manager; not deployed in the first instance" }
+  - { name: NVIDIA GPU Operator 26.7, capability: capacity pool (local models on a GPU; placeholder, installed only by playbooks/39-gpu-model.yml), status: supported, critical_path: false }
+  - { name: Speech and video models (Magpie TTS, Wan 2.2, Cosmos), capability: capacity pool (pitch video follow-on), status: community, critical_path: false, interface: "OpenAI-compatible API behind the router", fallback: "feature disabled" }
+  # --- data gateway ---
+  - { name: PII detection (Presidio) and document conversion (Docling), capability: data gateway screening, status: community, critical_path: false, interface: "intake-agent", fallback: "the IIS regex rules (always run) plus the mandatory human review step", note: "Presidio runs in iis-data and the intake-agent calls it; Docling is not deployed. Confirm the fallback before a client demo" }
+  - { name: intake-agent, review-queue, approved-catalog (IIS), capability: data gateway, status: owned, critical_path: true, note: "one image built from services/data-gateway; screening runs Presidio (community, in iis-data) plus IIS regex rules, and every upload is held for a person, and a prompt a guardrail flags is held in the same queue instead of being sent. Amboy's trained name-detection model is not part of it yet" }
+  # --- evidence plane ---
+  - { name: PostgreSQL 16 (RHEL image), capability: evidence plane and identity storage, status: supported, critical_path: true }
+  - { name: evidence-api, audit-dashboard, hr-dashboard (IIS), capability: evidence plane, status: owned, critical_path: true, note: "one image built from services/evidence, three services: the API, the audit screen (auditor role) and the usage screen (HR role, counts only)" }
+  - { name: MaaS usage dashboard, capability: evidence plane (usage attribution), status: preview, critical_path: false, interface: "evidence-api", fallback: "audit-dashboard and hr-dashboard (owned)" }

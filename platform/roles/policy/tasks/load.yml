@@ -17,9 +17,13 @@
   ansible.builtin.set_fact:
     _app_files: "{{ _found.files | map(attribute='path') | reject('search', '/_[^/]*/demo.yml$') | sort | list }}"
 
+- name: Start with an empty list of apps (this role runs more than once in a chained run)
+  ansible.builtin.set_fact:
+    _apps_loaded: []
+
 - name: Read each app manifest
   ansible.builtin.set_fact:
-    _apps_loaded: "{{ _apps_loaded | default([]) + [(lookup('ansible.builtin.file', item) | from_yaml).app] }}"
+    _apps_loaded: "{{ _apps_loaded + [(lookup('ansible.builtin.file', item) | from_yaml).app] }}"
   loop: "{{ _app_files }}"
 
 - name: Keep the loaded manifests

@@ -64,7 +64,7 @@
 
 - name: Where to find each app
   ansible.builtin.debug:
-    msg: "{{ item.display_name }}: https://{{ item.hostname_prefix }}.{{ apps_domain }}  ({{ 'deployed' if item.image | length > 0 else 'registered, no image set yet' }})"
+    msg: "{{ item.display_name }}: https://{{ item.hostname_prefix }}.{{ apps_domain }}  ({{ 'deployed' if (item.image | length > 0 or item.deploy is defined) else 'registered, no image set yet' }})"
   loop: "{{ _onboard }}"
   loop_control:
     label: "{{ item.name }}"
